@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from 'react-query';
 import { useSnackbar } from 'notistack';
 import { useAuction, useAuctionCanisterId } from './index';
 import { useIdentity } from './identity';
+import { isLocalNetwork } from './network';
 import { HttpAgent } from '@icp-sdk/core/agent';
 
 type AnyWebPushClient = any;
@@ -85,7 +86,7 @@ export const useWebPush = () => {
         // Create agent once and reuse across identity changes
         if (!agentRef.current) {
           const agent = HttpAgent.createSync({ identity });
-          if (process.env.DFX_NETWORK !== 'ic') {
+          if (isLocalNetwork(window.location)) {
             try {
               await agent.fetchRootKey();
             } catch (_e) {
