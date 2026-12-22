@@ -430,11 +430,16 @@ module {
         case (null) {};
       };
       let ?quoteAccount = user.getAccount(auction.quoteAssetId) else return #err(#NoCredit);
-      var newDarkOrderBooksPlaced : Int = 0;
+      // the same asset can be listed more than once: the last entry wins, so count only the final state per asset
+      let finalPlacements = Map.empty<T.AssetId, Bool>();
       for ((assetId, newData) in placements.values()) {
-        switch (newData, user.findDarkOrderBook(assetId)) {
-          case (?_, null) newDarkOrderBooksPlaced += 1;
-          case (null, ?_) newDarkOrderBooksPlaced -= 1;
+        Map.add(finalPlacements, Nat.compare, assetId, newData != null);
+      };
+      var newDarkOrderBooksPlaced : Int = 0;
+      for ((assetId, placed) in Map.entries(finalPlacements)) {
+        switch (placed, user.findDarkOrderBook(assetId)) {
+          case (true, null) newDarkOrderBooksPlaced += 1;
+          case (false, ?_) newDarkOrderBooksPlaced -= 1;
           case (_) {};
         };
       };
