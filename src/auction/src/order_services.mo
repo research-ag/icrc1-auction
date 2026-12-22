@@ -232,7 +232,13 @@ module {
 
       // source and destination volumes
       let srcVol = switch (isPartial, kind) {
-        case (true, #bid) multiplyNatByFloatMaxSafe(baseVolume, price);
+        case (true, #bid) {
+          // never charge more than the lock shrinks by: otherwise rounding up both the charge and the re-lock
+          // of the rest can exceed the original lock by 1 and the settlement traps when the user has no free credit.
+          // The cap is still >= the exact floor at the execution price, so quote surplus stays non-negative
+          let lockReleased = srcVolume(order.volume, order.price) - srcVolume(order.volume - baseVolume, order.price);
+          Nat.min(multiplyNatByFloatMaxSafe(baseVolume, price), lockReleased);
+        };
         case (_) srcVolume(baseVolume, price);
       };
       let destVol = destVolume(baseVolume, price);
