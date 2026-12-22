@@ -25,6 +25,7 @@ import { Counter; Gauge } "mo:promtracker";
 import PtHttp "mo:promtracker/mixins/http";
 import TokenHandler "mo:token-handler";
 import Scheduler "mo:motoko-scheduler";
+import { scaleFloat } "mo:safe-financial-math";
 
 import AssetsStorage "./auction/src/assets_storage";
 import Auction "./auction/src";
@@ -35,7 +36,6 @@ import ICRC84Auction "./icrc84_auction";
 
 import AdminsMixin "./mixins/admins_mixin";
 import BtcHandler "./btc_handler";
-import FloatUtils "./utils/float";
 import NotificationDelegate "./notification_delegate";
 import TextUtils "./utils/text";
 import U "./utils";
@@ -922,7 +922,7 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
               # "on " # assets.at(assetId).symbol
               # " was "
               # (if (isPartial) { "partially " } else { "" })
-              # "fulfilled. Price: " # TextUtils.floatToSig5(FloatUtils.scaleFloat(price, priceLog10Multiplier))
+              # "fulfilled. Price: " # TextUtils.floatToSig5(scaleFloat(price, priceLog10Multiplier))
               # "; Base volume: " # TextUtils.natWithDecimalsToText(baseVolume, baseDecimals)
               # "; Quote volume: " # TextUtils.natWithDecimalsToText(quoteVolume, quoteDecimals);
               url = null;
