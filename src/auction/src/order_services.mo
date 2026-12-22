@@ -37,6 +37,12 @@ module {
     },
   ) {
 
+    // encrypted orders are not stored in order books, so we consume them here when they get fulfilled
+    var encryptedOrdersQueue : PureList.List<T.Order> = switch (orderBookType) {
+      case (#immediate) null;
+      case (#combined x) x.encryptedOrdersQueue;
+    };
+
     public func toIter() : Iter.Iter<(?T.OrderId, T.Order)> {
       switch (orderBookType) {
         // Note: for immediate order book we always take only the first entry, because clearing happens for each ask-bid pair separately
@@ -46,7 +52,7 @@ module {
           |> Iter.take(_, 1)
           |> Iter.map<(T.OrderId, T.Order), (?T.OrderId, T.Order)>(_, func(oid, o) = (?oid, o));
         };
-        case (#combined { encryptedOrdersQueue }) {
+        case (#combined _) {
 
           var delayedCursor = service.assetOrderBook(asset, #delayed).queue;
           var immediateCursor = service.assetOrderBook(asset, #immediate).queue;
@@ -104,7 +110,17 @@ module {
     public func nextOrder() : ?(?T.OrderId, T.Order) = toIter().next();
 
     public func fulfilOrder(sessionNumber : Nat, orderId : ?T.OrderId, order : T.Order, maxVolume : Nat, price : Float) : (volume : Nat, quoteVol : Nat, isPartial : Bool) {
-      service.fulfil(asset, sessionNumber, orderId, order, maxVolume, price);
+      let res = service.fulfil(asset, sessionNumber, orderId, order, maxVolume, price);
+      if (orderId == null) {
+        // encrypted order: it is always the head of the queue, because nextOrder() just returned it
+        let ?(_, tail) = encryptedOrdersQueue else Prim.trap("Can never happen");
+        if (res.2) {
+          order.volume -= res.0;
+        } else {
+          encryptedOrdersQueue := tail;
+        };
+      };
+      res;
     };
 
     public func totalVolume() : Nat {
