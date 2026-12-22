@@ -1,6 +1,7 @@
 import { Identity } from '@icp-sdk/core/agent';
 import { safeGetCanisterEnv } from '@icp-sdk/core/agent/canister-env';
 import { createActor as createCryptoActor } from '@declarations/crypto';
+import { cryptoCanisterIdFor, networkAgentOptions } from '@fe/integration/network';
 import { DerivedKeyMaterial, DerivedPublicKey, EncryptedVetKey, TransportSecretKey } from '@dfinity/vetkeys';
 
 const AES_GCM_DOMAIN = 'icrc1-auction-aes-gcm';
@@ -10,7 +11,7 @@ const kmCache = new Map<string, Promise<DerivedKeyMaterial>>();
 export async function getDerivedKeyMaterial(identity: Identity): Promise<DerivedKeyMaterial | null> {
   const principalText = identity.getPrincipal().toText();
   const canisterEnv = safeGetCanisterEnv();
-  const CRYPTO_CANISTER_ID = canisterEnv?.['PUBLIC_CANISTER_ID:crypto'];
+  const CRYPTO_CANISTER_ID = cryptoCanisterIdFor(window.location, canisterEnv);
   if (!CRYPTO_CANISTER_ID) return null;
 
   if (!kmCache.has(principalText)) {
@@ -20,8 +21,7 @@ export async function getDerivedKeyMaterial(identity: Identity): Promise<Derived
         const crypto = createCryptoActor(CRYPTO_CANISTER_ID, {
           agentOptions: {
             identity,
-            host: window.location.origin,
-            rootKey: canisterEnv?.IC_ROOT_KEY,
+            ...networkAgentOptions(window.location, canisterEnv?.IC_ROOT_KEY),
           },
         });
 
@@ -38,7 +38,11 @@ export async function getDerivedKeyMaterial(identity: Identity): Promise<Derived
         const vetKey = encrypted.decryptAndVerify(tsk, dpk, input);
 
         return await vetKey.asDerivedKeyMaterial();
-      })(),
+      })().catch(err => {
+        // retry on the next call instead of caching the failure
+        kmCache.delete(principalText);
+        throw err;
+      }),
     );
   }
 
@@ -48,8 +52,8 @@ export async function getDerivedKeyMaterial(identity: Identity): Promise<Derived
 export async function encryptWithVetKD(identity: Identity, plaintext: Uint8Array): Promise<Uint8Array> {
   const km = await getDerivedKeyMaterial(identity);
   if (!km) {
-    console.warn("Can't encrypt with VetKD: no derived key material found. Using plaintext instead.");
-    return plaintext;
+    // never store the user's copy of a dark order book in plaintext
+    throw new Error("Can't encrypt with VetKD: no crypto canister configured");
   }
   return km.encryptMessage(plaintext, AES_GCM_DOMAIN);
 }

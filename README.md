@@ -215,18 +215,22 @@ icp network start -d
 3. Deploy canisters locally:
 
 ```bash
-npm run create
+npm run create:local
 ```
 
-4. If you want to use mocked ICRC1 ledger as quote ledger for debug purposes:
-   - Put the `icrc1_ledger_mock` canister id into `icp.yaml::icrc1_auction_development->init_args`.
-   - Run `npm run create` again to update the canister.
+This deploys all canisters and reinstalls `icrc1_auction_development` with the local `icrc1_ledger_mock` as quote
+ledger and the local `crypto` canister (the init args in `icp.yaml` name mainnet canisters). The reinstall wipes the
+local auction state. Run it again to update the canisters.
 
-5. Now you can use auction locally. Mocked ICRC1 ledger allows to create tokens out of thin air using `issueTokens`
+4. Now you can use auction locally. Mocked ICRC1 ledger allows to create tokens out of thin air using `issueTokens`
    function. You should create at least one additional ICRC1 ledger in order to be able to place any bid/ask. This repo
    provides additional canister `icrc1_ledger_mock_2`, which you can register as another ICRC1 ledger in auction for testing
 
-6. To start frontend in development mode, run:
+5. Open the frontend canister URL printed by the deploy. On a local page the frontend talks only to the local network
+   and the local auction. Internet Identity is not available locally: use the "Principal seed" field (local pages only)
+   to act as a test user.
+
+6. To start frontend in development mode against the local network, run:
 
 ```bash
 npm run dev:frontend

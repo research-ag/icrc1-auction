@@ -31,6 +31,7 @@ import { Principal } from '@icp-sdk/core/principal';
 import { displayWithDecimals } from '@fe/utils';
 import DepositHistory from '@fe/components/deposit-history';
 import DarkOrders from '@fe/components/dark-orders';
+import { seedIdentityAllowed } from '@fe/integration/network';
 
 const Root = () => {
   const { identity, setIdentity } = useIdentity();
@@ -125,12 +126,14 @@ const Root = () => {
               content={isNaN(Number(sessionsCounter)) ? '-' : String(sessionsCounter)}
             />
             <InfoItem label="Your principal" content={userPrincipal} withCopy />
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <Typography sx={{ fontWeight: 700 }} level="body-xs">
-                Principal seed:
-              </Typography>
-              <input type="text" onChange={e => onSeedInput(e.target.value)}></input>
-            </Box>
+            {seedIdentityAllowed(window.location) && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <Typography sx={{ fontWeight: 700 }} level="body-xs">
+                  Principal seed:
+                </Typography>
+                <input type="text" onChange={e => onSeedInput(e.target.value)}></input>
+              </Box>
+            )}
             <InfoItem label="Quote currency ledger" content={quoteLedger?.toText() || ''} withCopy />
             <InfoItem label="Auction principal" content={auctionId} withCopy />
             <InfoItem

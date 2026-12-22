@@ -8,6 +8,7 @@
   "type": "module",
   "scripts": {
     "create": "icp deploy",
+    "create:local": "icp deploy && icp canister install icrc1_auction_development --mode reinstall -y --args \"$(node scripts/local-auction-args.mjs)\"",
     "dev:frontend": "vite --port 3993 --host",
     "generate:bindings": "mops build icrc1_ledger_mock && icp-bindgen --force --did-file did/icrc1_auction.did --out-dir frontend/src/bindings && icp-bindgen --force --did-file .mops/.build/icrc1_ledger_mock.did --out-dir frontend/src/bindings && icp-bindgen --force --did-file crypto_canister/crypto.did --out-dir frontend/src/bindings",
     "build:frontend": "rm -rf ./dist/ && npm run generate:bindings && tsc && vite build",

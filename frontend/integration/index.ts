@@ -10,9 +10,12 @@ import { createActor, type Icrc1_auction } from '@declarations/icrc1_auction';
 import { createActor as createLedgerActor } from '@declarations/icrc1_ledger_mock';
 import { createActor as createCryptoActor } from '@declarations/crypto';
 import { safeGetCanisterEnv } from '@icp-sdk/core/agent/canister-env';
+import { cryptoCanisterIdFor, defaultAuctionCanisterIdFor, networkAgentOptions } from './network';
 
 export type AuctionQueryResponse = Awaited<ReturnType<Icrc1_auction['auction_query']>>;
-const CRYPTO_CANISTER_ID = safeGetCanisterEnv()?.['PUBLIC_CANISTER_ID:crypto'];
+const canisterEnv = safeGetCanisterEnv();
+const CRYPTO_CANISTER_ID = cryptoCanisterIdFor(window.location, canisterEnv);
+const agentOptions = networkAgentOptions(window.location, canisterEnv?.IC_ROOT_KEY);
 import { CKBTC_MINTER_MAINNET_XPUBKEY, Minter } from '@research-ag/ckbtc-address-js';
 import { DerivedPublicKey, IbeCiphertext, IbeIdentity, IbeSeed } from '@dfinity/vetkeys';
 import { encryptWithVetKD } from '@fe/crypto/vetkd';
@@ -36,7 +39,8 @@ const replaceBigInts = <T>(obj: T): T => {
   return obj;
 };
 
-export const defaultAuctionCanisterId = 'farwr-jqaaa-aaaao-qj4ya-cai';
+// empty on a local page without the asset canister's env: the auction id must be typed in
+export const defaultAuctionCanisterId = defaultAuctionCanisterIdFor(window.location, canisterEnv) ?? '';
 
 let ckBtcMinter = new Minter(CKBTC_MINTER_MAINNET_XPUBKEY);
 
@@ -80,8 +84,7 @@ export const useAuction = () => {
     const auction = createActor(canisterId, {
       agentOptions: {
         identity,
-        verifyQuerySignatures: false,
-        host: 'https://icp-api.io',
+        ...agentOptions,
       },
     });
     return { auction };
@@ -94,7 +97,7 @@ export const useAuction = () => {
     const auction = createActor(defaultAuctionCanisterId, {
       agentOptions: {
         identity,
-        verifyQuerySignatures: false,
+        ...agentOptions,
       },
     });
     return { auction };
@@ -200,9 +203,7 @@ export const useTokenInfoMap = () => {
     queryFn: async () => {
       const assets = queryClient.getQueryData(['assets']) as Principal[] | undefined;
       const info = await Promise.all(
-        (assets || []).map(async p =>
-          createLedgerActor(p.toText(), { agentOptions: { host: 'https://icp-api.io' } }).icrc1_metadata(),
-        ),
+        (assets || []).map(async p => createLedgerActor(p.toText(), { agentOptions }).icrc1_metadata()),
       );
       const mapInfo = (
         info: [
@@ -657,8 +658,8 @@ export const useManageDarkOrderBook = () => {
   const { identity } = useIdentity();
 
   const encryptIbe = async (data: Uint8Array, nextSessionTimestamp: number) => {
-    const canister = CRYPTO_CANISTER_ID ?? '6jrls-gqaaa-aaaao-a4pgq-cai';
-    const cryptoActor = createCryptoActor(canister, { agentOptions: { host: 'https://icp-api.io' } });
+    if (!CRYPTO_CANISTER_ID) throw new Error('No crypto canister configured');
+    const cryptoActor = createCryptoActor(CRYPTO_CANISTER_ID, { agentOptions });
     const publicKey = DerivedPublicKey.deserialize(new Uint8Array(await cryptoActor.get_ibe_public_key()));
     const ciphertext = IbeCiphertext.encrypt(
       publicKey,

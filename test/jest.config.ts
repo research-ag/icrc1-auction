@@ -10,7 +10,7 @@ const config: JestConfigWithTsJest = {
   transform: {
     // '^.+\\.[tj]sx?$' to process js/ts with ts-jest
     // '^.+\\.m?[tj]sx?$' to process js/ts/mjs/mts with ts-jest
-    '^.+\\.[tj]sx?$': [
+    '^.+\\.m?[tj]sx?$': [
       'ts-jest',
       {
         tsconfig: './tsconfig.json',
@@ -19,17 +19,22 @@ const config: JestConfigWithTsJest = {
   },
   // these packages are published as ES modules only, compile them to CommonJS for jest
   transformIgnorePatterns: ['/node_modules/(?!(@icp-sdk|@noble|@dfinity)/)'],
-  moduleNameMapper: pathsToModuleNameMapper(
-    {
-      '@declarations': ['./declarations'],
-      '@declarations/*': ['./declarations/*'],
-      '@fe': ['./frontend'],
-      '@fe/*': ['./frontend/*'],
-    },
-    {
-      prefix: '<rootDir>',
-    },
-  ),
+  moduleNameMapper: {
+    // published for `import` only, jest resolves with `require` conditions
+    '^@icp-sdk/core/agent/canister-env$': '<rootDir>/../node_modules/@icp-sdk/core/lib/esm/agent/canister-env/index.js',
+    '^@dfinity/vetkeys$': '<rootDir>/../node_modules/@dfinity/vetkeys/dist/lib/index.es.js',
+    ...pathsToModuleNameMapper(
+      {
+        '@declarations': ['../frontend/src/bindings'],
+        '@declarations/*': ['../frontend/src/bindings/*'],
+        '@fe': ['../frontend'],
+        '@fe/*': ['../frontend/*'],
+      },
+      {
+        prefix: '<rootDir>',
+      },
+    ),
+  },
 };
 
 export default config;
