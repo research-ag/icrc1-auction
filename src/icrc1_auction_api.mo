@@ -1242,7 +1242,13 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       nextAssetId := assetId + 1;
       if (auction.nDarkOrderBooks(assetId) > 0) {
         switch (cryptoCanisterId, vetKey) {
-          case (?ccid, ?vk) await* Auction.decryptDarkOrderBooks(auction, assetId, ccid, vk);
+          case (?ccid, ?vk) {
+            try {
+              await* Auction.decryptDarkOrderBooks(auction, assetId, ccid, vk);
+            } catch (err) {
+              Prim.debugPrint("Cannot decrypt dark order books: " # Error.message(err));
+            };
+          };
           case (?ccid, null) {
             try {
               let vk = await* E.decryptVetKey(ccid, Text.encodeUtf8(Nat.toText(nextSessionTimestamp)));

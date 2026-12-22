@@ -462,8 +462,23 @@ module {
     };
 
     public func processDarkOrderBooks(assetId : T.AssetId, asset : T.Asset) : (asks : PureList.List<T.Order>, bids : PureList.List<T.Order>) {
-      if (asset.darkOrderBooks.encrypted.isEmpty()) return (null, null);
-      let ?decryptedOrderBooks = asset.darkOrderBooks.decrypted else Prim.trap("Dark order books were not decrypted");
+      if (asset.darkOrderBooks.encrypted.isEmpty()) {
+        asset.darkOrderBooks.decrypted := null;
+        return (null, null);
+      };
+      let ?decryptedOrderBooks = asset.darkOrderBooks.decrypted else {
+        // decryption failed (e.g. crypto canister unavailable). The books were encrypted for this session and
+        // cannot be decrypted later, so cancel them and release their locks instead of blocking the settlement
+        for ((userPrincipal, _) in asset.darkOrderBooks.encrypted.entries().toArray().values()) {
+          ignore asset.putDarkOrderBook(userPrincipal, null);
+          let ?userIndex = auction.users.getIndex(userPrincipal) else continue;
+          let user = auction.users.atIndex(userIndex);
+          let ?quoteAccount = user.getAccount(auction.quoteAssetId) else Prim.trap("Can never happen");
+          ignore quoteAccount.unlockCredit(C.DARK_ORDER_BOOK_LOCK_AMOUNT);
+          ignore user.putDarkOrderBook(assetId, null);
+        };
+        return (null, null);
+      };
       var asksQueue : PureList.List<T.Order> = null;
       var bidsQueue : PureList.List<T.Order> = null;
       label l for ((userPrincipal, decryptedFrom, orders) in decryptedOrderBooks.values()) {
