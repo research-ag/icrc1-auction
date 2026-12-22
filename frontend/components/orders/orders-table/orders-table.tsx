@@ -45,7 +45,7 @@ const OrdersTable = ({ kind }: OrdersTableProps) => {
                 <td>
                   <InfoItem content={getInfo(order.icrc1Ledger).symbol} withCopy={true} />
                 </td>
-                <td>{Object.keys(order.orderBookType)[0]}</td>
+                <td>{order.orderBookType}</td>
                 <td>
                   {displayWithDecimals(
                     order.price,

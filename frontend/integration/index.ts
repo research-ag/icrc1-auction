@@ -6,7 +6,7 @@ import { useSnackbar } from 'notistack';
 import { useIdentity } from './identity';
 import { Principal } from '@icp-sdk/core/principal';
 import { useMemo } from 'react';
-import { createActor, type Icrc1_auction } from '@declarations/icrc1_auction';
+import { createActor, type Icrc1_auction, OrderBookType } from '@declarations/icrc1_auction';
 import { createActor as createLedgerActor } from '@declarations/icrc1_ledger_mock';
 import { createActor as createCryptoActor } from '@declarations/crypto';
 import { safeGetCanisterEnv } from '@icp-sdk/core/agent/canister-env';
@@ -401,7 +401,7 @@ export const usePlaceOrder = (kind: 'ask' | 'bid') => {
         [
           [
             Principal.fromText(formObj.ledger),
-            { __kind__: formObj.orderBookType, [formObj.orderBookType]: null } as any,
+            formObj.orderBookType === 'delayed' ? OrderBookType.delayed : OrderBookType.immediate,
             BigInt(formObj.volume),
             Number(formObj.price),
           ],
