@@ -146,6 +146,18 @@ Create and install the canister with:
 icp canister install <canister_id> -n ic --wasm out/out_Linux_x86_64.wasm --args="(opt principal \"cngnf-vqaaa-aaaar-qag4q-cai\", opt principal \"2vxsx-fae\", opt principal \"6jrls-gqaaa-aaaao-a4pgq-cai\")"
 ```
 
+#### Admin setup
+
+The second install argument is the initial admin. The commands in this section pass the anonymous principal `2vxsx-fae`,
+so right after a first deployment or a reinstall anyone can call admin methods. Claim the canister immediately:
+
+1. Open the canister in the Candid UI (or use `icp canister call`) and call `addAdmin` with your principal.
+2. As your principal, call `removeAdmin` with `2vxsx-fae`.
+3. Check with `listAdmins` that only your principal(s) remain.
+
+Alternatively, pass your own principal instead of `2vxsx-fae` at install time to skip this step.
+On upgrade the argument is ignored; the admin list is kept in stable memory.
+
 #### Reinstall
 
 ```bash
