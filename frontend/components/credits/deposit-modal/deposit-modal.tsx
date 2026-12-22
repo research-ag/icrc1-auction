@@ -30,6 +30,7 @@ import { Principal } from '@icp-sdk/core/principal';
 import { useIdentity } from '@fe/integration/identity';
 import { decodeIcrcAccount } from '@icp-sdk/canisters/ledger/icrc';
 import { useSnackbar } from 'notistack';
+import { subaccountToText } from '@fe/utils';
 
 interface DepositFormValues {
   symbol: string;
@@ -177,17 +178,6 @@ const DepositModal = ({ isOpen, onClose }: AddModalProps) => {
   const { identity } = useIdentity();
   const subaccount = usePrincipalToSubaccount(identity.getPrincipal());
   const btcAddr = useBtcAddress(identity.getPrincipal());
-
-  const subaccountToText = (subaccount: Uint8Array | null | undefined) => {
-    if (!subaccount) return '';
-    return (
-      '[0x' +
-      Array.from(subaccount)
-        .map(x => (x < 16 ? '0' : '') + x.toString(16))
-        .join(' ') +
-      ']'
-    );
-  };
 
   const auctionId = useAuctionCanisterId();
 

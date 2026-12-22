@@ -157,7 +157,12 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
   };
 
   type PriceHistoryItem = (timestamp : Nat64, sessionNumber : Nat, ledgerPrincipal : Principal, volume : Nat, price : Float);
-  type DepositHistoryItem = (timestamp : Nat64, kind : { #deposit; #withdrawal }, ledgerPrincipal : Principal, volume : Nat);
+  type WithdrawalDestination = {
+    #icrc1Address : (Principal, ?Blob);
+    #btcDirect : Text;
+    #cyclesDirect : Principal;
+  };
+  type DepositHistoryItem = (timestamp : Nat64, kind : { #deposit; #withdrawal : ?WithdrawalDestination }, ledgerPrincipal : Principal, volume : Nat);
   type TransactionHistoryItem = (timestamp : Nat64, sessionNumber : Nat, kind : { #ask; #bid }, ledgerPrincipal : Principal, volume : Nat, price : Float);
 
   type BtcNotifyResult = {
@@ -551,7 +556,8 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     withdrawCounter.add(1);
     let ?assetId = getAssetId(args.token) else throw Error.reject("Unknown token");
     let handler = assets.at(assetId).handler;
-    let (rollbackCredit, doneCallback) = switch (auction.deductCredit(caller, assetId, args.amount)) {
+    let destination = to_candid (#icrc1Address(args.to.owner, args.to.subaccount) : WithdrawalDestination);
+    let (rollbackCredit, doneCallback) = switch (auction.deductCredit(caller, assetId, args.amount, ?destination)) {
       case (#err _) return #Err(#InsufficientCredit({}));
       case (#ok(_, r, d)) (r, d);
     };
@@ -593,7 +599,8 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     let ?ckbtcAssetId = getAssetId(CKBTC_LEDGER_PRINCIPAL) else throw Error.reject("BTC is not supported");
     let handler = assets.at(ckbtcAssetId).handler;
 
-    let (rollbackCredit, doneCallback) = switch (auction.deductCredit(caller, ckbtcAssetId, args.amount)) {
+    let destination = to_candid (#btcDirect(args.to) : WithdrawalDestination);
+    let (rollbackCredit, doneCallback) = switch (auction.deductCredit(caller, ckbtcAssetId, args.amount, ?destination)) {
       case (#err _) return #Err(#InsufficientCredit({}));
       case (#ok(_, r, d)) (r, d);
     };
@@ -632,7 +639,8 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       return #Err(#TooLowAmount {});
     };
 
-    let (rollbackCredit, doneCallback) = switch (auction.deductCredit(caller, cyclesAssetId, args.amount)) {
+    let destination = to_candid (#cyclesDirect(args.to) : WithdrawalDestination);
+    let (rollbackCredit, doneCallback) = switch (auction.deductCredit(caller, cyclesAssetId, args.amount, ?destination)) {
       case (#err _) return #Err(#InsufficientCredit({}));
       case (#ok(_, r, d)) (r, d);
     };
@@ -846,13 +854,24 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     func mapHistoryItem(x : Auction.PriceHistoryItem) : PriceHistoryItem {
       (x.0, x.1, assets.at(x.2).ledgerPrincipal, x.3, x.4);
     };
+    func mapDepositHistoryItem(x : Auction.DepositHistoryItem) : DepositHistoryItem {
+      let kind = switch (x.1) {
+        case (#deposit) #deposit;
+        case (#withdrawal null) #withdrawal(null);
+        case (#withdrawal(?memo)) {
+          let destination : ?WithdrawalDestination = from_candid memo;
+          #withdrawal(destination);
+        };
+      };
+      (x.0, kind, assets.at(x.2).ledgerPrincipal, x.3);
+    };
     #ok({
       session_numbers = sessionNumbers |> Array.tabulate<(Principal, Nat)>(_.size(), func(i) = (getIcrc1Ledger(_[i].0), _[i].1));
       asks = asks |> Array.tabulate<(Auction.OrderId, Order)>(_.size(), func(i) = (_[i].0, mapOrder(_[i].1)));
       bids = bids |> Array.tabulate<(Auction.OrderId, Order)>(_.size(), func(i) = (_[i].0, mapOrder(_[i].1)));
       credits = credits |> Array.tabulate<(Principal, Auction.CreditInfo)>(_.size(), func(i) = (getIcrc1Ledger(_[i].0), _[i].1));
       dark_order_books = darkOrderBooks |> Array.tabulate<(Principal, Auction.EncryptedOrderBook)>(_.size(), func(i) = (getIcrc1Ledger(_[i].0), _[i].1));
-      deposit_history = depositHistory |> Array.map<Auction.DepositHistoryItem, DepositHistoryItem>(_, func(x) = (x.0, x.1, assets.at(x.2).ledgerPrincipal, x.3));
+      deposit_history = depositHistory |> Array.map<Auction.DepositHistoryItem, DepositHistoryItem>(_, mapDepositHistoryItem);
       transaction_history = transactionHistory |> Array.map<Auction.TransactionHistoryItem, TransactionHistoryItem>(_, func(x) = (x.0, x.1, x.2, assets.at(x.3).ledgerPrincipal, x.4, x.5));
       price_history = priceHistory |> Array.map<Auction.PriceHistoryItem, PriceHistoryItem>(_, mapHistoryItem);
       immediate_price_history = immediatePriceHistory |> Array.map<Auction.PriceHistoryItem, PriceHistoryItem>(_, mapHistoryItem);

@@ -131,7 +131,8 @@ module {
   };
 
   public type PriceHistoryItem = (timestamp : Nat64, sessionNumber : Nat, assetId : AssetId, volume : Nat, price : Float);
-  public type DepositHistoryItem = (timestamp : Nat64, kind : { #deposit; #withdrawal }, assetId : AssetId, volume : Nat);
+  // withdrawal memo is an opaque blob, provided by the caller of deductCredit (e.g. withdrawal destination)
+  public type DepositHistoryItem = (timestamp : Nat64, kind : { #deposit; #withdrawal : ?Blob }, assetId : AssetId, volume : Nat);
   public type TransactionHistoryItem = (timestamp : Nat64, sessionNumber : Nat, kind : { #ask; #bid }, assetId : AssetId, volume : Nat, price : Float);
 
   public type CancellationAction = {

@@ -228,7 +228,7 @@ module {
     acc.appendCredit(amount);
   };
 
-  public func deductCredit(self : Auction, p : Principal, assetId : AssetId, amount : Nat) : R.Result<(Nat, rollback : () -> (), doneCallback : () -> ()), { #NoCredit }> {
+  public func deductCredit(self : Auction, p : Principal, assetId : AssetId, amount : Nat, withdrawalMemo : ?Blob) : R.Result<(Nat, rollback : () -> (), doneCallback : () -> ()), { #NoCredit }> {
     let ?user = self.users.get(p) else return #err(#NoCredit);
     let ?creditAcc = user.getAccount(assetId) else return #err(#NoCredit);
     switch (creditAcc.deductCredit(amount)) {
@@ -238,13 +238,13 @@ module {
           #ok(
             0,
             func() = ignore user.getOrCreateAccount(assetId).appendCredit(amount),
-            func() = user.depositHistory.add((Prim.time(), #withdrawal, assetId, amount)),
+            func() = user.depositHistory.add((Prim.time(), #withdrawal(withdrawalMemo), assetId, amount)),
           );
         } else {
           #ok(
             balance,
             func() = ignore creditAcc.appendCredit(amount),
-            func() = user.depositHistory.add((Prim.time(), #withdrawal, assetId, amount)),
+            func() = user.depositHistory.add((Prim.time(), #withdrawal(withdrawalMemo), assetId, amount)),
           );
         };
       };

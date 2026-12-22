@@ -884,6 +884,28 @@ describe('ICRC1 Auction', () => {
       expect(await auction.icrc84_query([ledger1Principal])).toHaveLength(0);
     });
 
+    test('should log withdrawal destination in deposit history', async () => {
+      await prepareDeposit(user, ledger1Principal, 1_200);
+      const user2 = createIdentity('user2');
+      const subaccount = new Uint8Array(32).fill(7);
+      const res = await auction.icrc84_withdraw({
+        to: { owner: user2.getPrincipal(), subaccount: [subaccount] },
+        amount: 1_200n,
+        token: ledger1Principal,
+        expected_fee: [],
+      });
+      expect(res).toHaveProperty('Ok');
+      const { deposit_history } = await auction.auction_query([ledger1Principal], {
+        ...auctionQueryEmpty,
+        deposit_history: [[1000n, 0n]],
+        reversed_history: [true],
+      });
+      expect(deposit_history).toHaveLength(2);
+      expect(deposit_history[0][1]).toEqual({ withdrawal: [{ icrc1Address: [user2.getPrincipal(), [subaccount]] }] });
+      expect(deposit_history[0][3]).toEqual(1_200n);
+      expect(deposit_history[1][1]).toEqual({ deposit: null });
+    });
+
     test('should affect metrics', async () => {
       await prepareDeposit(user, ledger1Principal, 1_200);
       const user2 = createIdentity('user2');
