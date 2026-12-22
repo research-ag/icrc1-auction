@@ -604,16 +604,22 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       case (#err _) return #Err(#InsufficientCredit({}));
       case (#ok(_, r, d)) (r, d);
     };
-    let withdrawalResult = switch (
-      await* btcHandler.withdraw(args.to, args.amount, TokenHandler.ledgerFee(handler))
-    ) {
-      case (#Err(#BadFee(_))) {
-        // update fees in token handler and try again
-        ignore await* TokenHandler.fetchFee(handler, getTokenHandlerContext(CKBTC_LEDGER_PRINCIPAL));
-        await* btcHandler.withdraw(args.to, args.amount, TokenHandler.ledgerFee(handler));
+    let withdrawalResult = try {
+      switch (
+        await* btcHandler.withdraw(args.to, args.amount, TokenHandler.ledgerFee(handler))
+      ) {
+        case (#Err(#BadFee(_))) {
+          // update fees in token handler and try again
+          ignore await* TokenHandler.fetchFee(handler, getTokenHandlerContext(CKBTC_LEDGER_PRINCIPAL));
+          await* btcHandler.withdraw(args.to, args.amount, TokenHandler.ledgerFee(handler));
+        };
+        case (#Err(x)) #Err(x);
+        case (#Ok(x)) #Ok(x);
       };
-      case (#Err(x)) #Err(x);
-      case (#Ok(x)) #Ok(x);
+    } catch (err) {
+      // a rejected call did not withdraw anything: return the credit before passing the error on
+      rollbackCredit();
+      throw err;
     };
     switch (withdrawalResult) {
       case (#Err err) {
@@ -645,7 +651,14 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       case (#ok(_, r, d)) (r, d);
     };
     let amount = Int.abs(args.amount - ledgerFee);
-    switch (await tcyclesLedger.withdraw({ to = args.to; amount; from_subaccount = null; created_at_time = null })) {
+    let withdrawalResult = try {
+      await tcyclesLedger.withdraw({ to = args.to; amount; from_subaccount = null; created_at_time = null });
+    } catch (err) {
+      // a rejected call did not withdraw anything: return the credit before passing the error on
+      rollbackCredit();
+      throw err;
+    };
+    switch (withdrawalResult) {
       case (#Err err) {
         rollbackCredit();
         #Err(err);
