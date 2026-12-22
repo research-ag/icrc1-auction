@@ -28,7 +28,7 @@ mixin (defaultAdmin : ?Principal) {
     };
   };
 
-  public query func listAdmins() : async [Principal] = async Set.toArray(admins);
+  public query func listAdmins() : async [Principal] = Set.toArray(admins);
 
   public shared ({ caller }) func addAdmin(principal : Principal) : async () {
     await* assertAdminAccess(caller);

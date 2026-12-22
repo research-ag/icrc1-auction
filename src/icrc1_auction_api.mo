@@ -433,7 +433,7 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
   };
 
   // ICRC84 API
-  public shared query func principalToSubaccount(p : Principal) : async ?Blob = async ?TokenHandler.toSubaccount(p);
+  public shared query func principalToSubaccount(p : Principal) : async ?Blob = ?TokenHandler.toSubaccount(p);
 
   public shared query func icrc84_supported_tokens() : async [Principal] {
     Array.tabulate<Principal>(
@@ -678,7 +678,7 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
   public shared query func nextSession() : async {
     timestamp : Nat;
     counter : Nat;
-  } = async ({
+  } = ({
     timestamp = nextSessionTimestamp;
     counter = auction.sessionsCounter;
   });
@@ -703,7 +703,7 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     auction.orderBookInfo(assetId, auctionRuntime);
   };
 
-  public shared query func totalPointsSupply() : async Nat = async auction.getTotalLoyaltyPointsSupply();
+  public shared query func totalPointsSupply() : async Nat = auction.getTotalLoyaltyPointsSupply();
 
   private func getIcrc1Ledger(assetId : Nat) : Principal = assets.at(assetId).ledgerPrincipal;
   private func getAssetId(icrc1Ledger : Principal) : ?Nat {

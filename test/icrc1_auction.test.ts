@@ -233,6 +233,7 @@ describe('ICRC1 Auction', () => {
         wasm: resolve(__dirname, '../.mops/.build/icrc1_auction_development.wasm'),
         arg: IDL.encode(aInit({ IDL }), [[], [], []]),
         sender: controller.getPrincipal(),
+        upgradeModeOptions: { skip_pre_upgrade: [], wasm_memory_persistence: [{ keep: null }] },
       });
       expect((await auction.getQuoteLedger()).toText()).toBe(quoteLedgerPrincipal.toText());
       let ledgers = await auction.icrc84_supported_tokens();
@@ -247,6 +248,7 @@ describe('ICRC1 Auction', () => {
         wasm: resolve(__dirname, '../.mops/.build/icrc1_auction_development.wasm'),
         arg: IDL.encode(aInit({ IDL }), [[fakeLedger.getPrincipal()], [], []]),
         sender: controller.getPrincipal(),
+        upgradeModeOptions: { skip_pre_upgrade: [], wasm_memory_persistence: [{ keep: null }] },
       });
       expect((await auction.getQuoteLedger()).toText()).toBe(quoteLedgerPrincipal.toText());
     });
@@ -307,6 +309,7 @@ describe('ICRC1 Auction', () => {
         wasm: resolve(__dirname, '../.mops/.build/icrc1_auction_development.wasm'),
         arg: IDL.encode(aInit({ IDL }), [[], [], []]),
         sender: controller.getPrincipal(),
+        upgradeModeOptions: { skip_pre_upgrade: [], wasm_memory_persistence: [{ keep: null }] },
       });
 
       // check info after upgrade

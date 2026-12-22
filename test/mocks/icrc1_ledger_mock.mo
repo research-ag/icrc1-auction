@@ -86,13 +86,13 @@ persistent actor class ICRC1Ledger(symbol_ : ?Text, decimals_ : ?Nat8) = self {
     };
   };
 
-  public shared query func icrc1_symbol() : async Text = async TOKEN_SYMBOL;
+  public shared query func icrc1_symbol() : async Text = TOKEN_SYMBOL;
 
-  public shared query func icrc1_decimals() : async Nat8 = async TOKEN_DECIMALS;
+  public shared query func icrc1_decimals() : async Nat8 = TOKEN_DECIMALS;
 
-  public shared query func icrc1_fee() : async Nat = async fee;
+  public shared query func icrc1_fee() : async Nat = fee;
 
-  public shared query func icrc1_metadata() : async [(Text, { #Int : Int; #Nat : Nat; #Blob : Blob; #Text : Text })] = async [
+  public shared query func icrc1_metadata() : async [(Text, { #Int : Int; #Nat : Nat; #Blob : Blob; #Text : Text })] = [
     ("icrc1:decimals", #Nat(Nat8.toNat(TOKEN_DECIMALS))),
     ("icrc1:name", #Text("Mock")),
     ("icrc1:symbol", #Text(TOKEN_SYMBOL)),
@@ -100,7 +100,7 @@ persistent actor class ICRC1Ledger(symbol_ : ?Text, decimals_ : ?Nat8) = self {
   ];
 
   // Define a function to get the balance of an account
-  public shared func icrc1_balance_of(account : AccountRefOpt) : async Nat = async getBalance(account);
+  public shared func icrc1_balance_of(account : AccountRefOpt) : async Nat = getBalance(account);
   // =============================================== ICRC1 API ===============================================
 
   // =============================================== CUSTOM API ==============================================
