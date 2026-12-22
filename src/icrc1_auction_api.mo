@@ -251,7 +251,7 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
   // will be set in startAuctionTimer_
   // this timestamp is set right before starting auction execution
   transient var nextAuctionTickTimestamp = 0;
-  // this timestamp is set after auction session executed completely, sycnhronized with auction.sessionsCounter
+  // this timestamp is set when the auction timer starts and after auction session executed completely, sycnhronized with auction.sessionsCounter
   transient var nextSessionTimestamp = 0;
 
   private func registerAsset_(ledgerPrincipal : Principal, minAskVolume : Nat) : async* R.Result<Nat, RegisterAssetError> {
@@ -1346,11 +1346,14 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
   _runAuction := runAuction;
 
   auctionSchedule.start<system>();
+  // known from the start: dark order books are encrypted for this timestamp, it must not be 0 until the first session
+  nextSessionTimestamp := Nat64.toNat(auctionSchedule.nextExecutionAt() / 1_000_000_000);
 
   public shared ({ caller }) func restartAuctionTimer() : async () {
     await* assertAdminAccess(caller);
     auctionSchedule.stop();
     auctionSchedule.start<system>();
+    nextSessionTimestamp := Nat64.toNat(auctionSchedule.nextExecutionAt() / 1_000_000_000);
   };
 
   // If assets are empty, register quote asset

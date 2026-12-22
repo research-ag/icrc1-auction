@@ -337,6 +337,30 @@ describe('ICRC1 Auction', () => {
   });
 
   describe('timer', () => {
+    // Regression test: the next session time was only set after a session had run, so for up to 30 minutes after
+    // every install or upgrade it was 0, and dark order books got encrypted for the timelock identity "0".
+    test('should know the next session time right after installation and upgrade', async () => {
+      const nextTick = async () => Math.floor((await pic.getTime()) / 1000 / 1800 + 1) * 1800;
+
+      const fresh = await pic.setupCanister({
+        wasm: resolve(__dirname, '../.mops/.build/icrc1_auction_development.wasm'),
+        arg: IDL.encode(aInit({ IDL }), [[quoteLedgerPrincipal], [admin.getPrincipal()], []]),
+        sender: controller.getPrincipal(),
+        idlFactory: A_IDL,
+      });
+      const freshAuction = fresh.actor as any;
+      expect(await freshAuction.nextSession()).toEqual({ counter: 0n, timestamp: BigInt(await nextTick()) });
+
+      await pic.upgradeCanister({
+        canisterId: auctionPrincipal,
+        wasm: resolve(__dirname, '../.mops/.build/icrc1_auction_development.wasm'),
+        arg: IDL.encode(aInit({ IDL }), [[], [], []]),
+        sender: controller.getPrincipal(),
+        upgradeModeOptions: { skip_pre_upgrade: [], wasm_memory_persistence: [{ keep: null }] },
+      });
+      expect((await auction.nextSession()).timestamp).toEqual(BigInt(await nextTick()));
+    });
+
     test('should conduct new session after 2 minutes', async () => {
       expect(await auction.nextSession().then(({ counter }) => counter)).toBe(1n);
       await startNewAuctionSession();
