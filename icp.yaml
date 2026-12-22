@@ -1,7 +1,7 @@
 canisters:
   - name: icrc1_ledger_mock
     recipe:
-      type: "@dfinity/motoko@v5.0.0"
+      type: "@dfinity/motoko@v5.1.0"
       configuration:
         shrink: true
         compress: true
@@ -9,7 +9,7 @@ canisters:
 
   - name: icrc1_ledger_mock_2
     recipe:
-      type: "@dfinity/motoko@v5.0.0"
+      type: "@dfinity/motoko@v5.1.0"
       configuration:
         shrink: true
         compress: true
@@ -17,7 +17,7 @@ canisters:
 
   - name: frontend
     recipe:
-      type: "@dfinity/asset-canister@v2.2.1"
+      type: "@dfinity/asset-canister@v2.3.0"
       configuration:
         dir: dist
         build:
@@ -25,7 +25,7 @@ canisters:
 
   - name: icrc1_auction_development
     recipe:
-      type: "@dfinity/motoko@v5.0.0"
+      type: "@dfinity/motoko@v5.1.0"
       configuration:
         shrink: true
         compress: true
@@ -33,7 +33,7 @@ canisters:
 
   - name: crypto
     recipe:
-      type: "@dfinity/rust@v3.3.0"
+      type: "@dfinity/rust@v3.4.0"
       configuration:
         package: crypto
         candid: crypto_canister/crypto.did
@@ -42,7 +42,7 @@ canisters:
 
   - name: crypto_mock
     recipe:
-      type: "@dfinity/rust@v3.3.0"
+      type: "@dfinity/rust@v3.4.0"
       configuration:
         package: crypto_mock
         candid: test/mocks/crypto_canister_mock/crypto.did
