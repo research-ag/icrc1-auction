@@ -1,12 +1,13 @@
 x-base-image:
   versions:
-    moc: &moc 1.1.0
+    moc: &moc 1.11.1
     ic-wasm: &ic_wasm 0.9.3
     mops-cli: &mops-cli 0.2.0
-  name: &base_name "ghcr.io/research-ag/motoko-build:moc-1.1.0"
+  name: &base_name "ghcr.io/research-ag/motoko-build:moc-1.11.1"
 
 services:
   base:
+    platform: linux/amd64
     build:
       context: .
       dockerfile: Dockerfile.base
@@ -16,6 +17,7 @@ services:
         MOPS_CLI_VERSION: *mops-cli
     image: *base_name
   wasm:
+    platform: linux/amd64
     build:
       context: .
       args:
