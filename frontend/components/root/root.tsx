@@ -26,7 +26,7 @@ import Owners from '../owners';
 import PriceHistory from '@fe/components/price-history';
 import { Ed25519KeyIdentity } from '@icp-sdk/core/identity';
 import { AnonymousIdentity, Identity } from '@icp-sdk/core/agent';
-import { useQueryClient } from 'react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Principal } from '@icp-sdk/core/principal';
 import { displayWithDecimals } from '@fe/utils';
 import DepositHistory from '@fe/components/deposit-history';
@@ -85,9 +85,9 @@ const Root = () => {
     if (identity.getPrincipal().toText() !== newIdentity.getPrincipal().toText()) {
       setIdentity(newIdentity);
       await Promise.all([
-        queryClient.invalidateQueries('auctionQuery'),
-        queryClient.invalidateQueries('transaction-history'),
-        queryClient.invalidateQueries('deposit-history'),
+        queryClient.invalidateQueries({ queryKey: ['auctionQuery'] }),
+        queryClient.invalidateQueries({ queryKey: ['transaction-history'] }),
+        queryClient.invalidateQueries({ queryKey: ['deposit-history'] }),
       ]);
     }
   };

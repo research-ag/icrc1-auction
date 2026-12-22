@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Controller, SubmitHandler, useForm, useFormState } from 'react-hook-form';
+import { Controller, Resolver, SubmitHandler, useForm, useFormState } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z as zod } from 'zod';
 import {
@@ -95,7 +95,8 @@ const DepositModal = ({ isOpen, onClose }: AddModalProps) => {
     reset: resetForm,
   } = useForm<DepositFormValues>({
     defaultValues,
-    resolver: zodResolver(schema),
+    // the schema validates the raw input strings, form values are typed by their meaning (pre-existing mismatch)
+    resolver: zodResolver(schema) as unknown as Resolver<DepositFormValues>,
     mode: 'onChange',
   });
 
@@ -105,7 +106,8 @@ const DepositModal = ({ isOpen, onClose }: AddModalProps) => {
     reset: resetAllowanceForm,
   } = useForm<AllowanceFormValues>({
     defaultValues: defaultAllowanceValues,
-    resolver: zodResolver(allowanceSchema),
+    // the schema validates the raw input strings, form values are typed by their meaning (pre-existing mismatch)
+    resolver: zodResolver(allowanceSchema) as unknown as Resolver<AllowanceFormValues>,
     mode: 'onChange',
   });
 
@@ -115,12 +117,12 @@ const DepositModal = ({ isOpen, onClose }: AddModalProps) => {
 
   const { isDirty: isAllowanceDirty, isValid: isAllowanceValid } = useFormState({ control: allowanceControl });
 
-  const { mutate: notify, error, isLoading, reset: resetApi } = useNotify();
+  const { mutate: notify, error, isPending: isLoading, reset: resetApi } = useNotify();
 
   const {
     mutate: deposit,
     error: allowanceError,
-    isLoading: isAllowanceLoading,
+    isPending: isAllowanceLoading,
     reset: resetAllowanceApi,
   } = useDeposit();
 
@@ -166,7 +168,7 @@ const DepositModal = ({ isOpen, onClose }: AddModalProps) => {
     );
   };
 
-  const { mutate: btcSubmit, isLoading: isBtcLoading } = useBtcNotify();
+  const { mutate: btcSubmit, isPending: isBtcLoading } = useBtcNotify();
 
   useEffect(() => {
     resetForm(defaultValues);

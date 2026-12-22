@@ -10,13 +10,15 @@ const config: JestConfigWithTsJest = {
   transform: {
     // '^.+\\.[tj]sx?$' to process js/ts with ts-jest
     // '^.+\\.m?[tj]sx?$' to process js/ts/mjs/mts with ts-jest
-    '^.+\\.tsx?$': [
+    '^.+\\.[tj]sx?$': [
       'ts-jest',
       {
         tsconfig: './tsconfig.json',
       },
     ],
   },
+  // these packages are published as ES modules only, compile them to CommonJS for jest
+  transformIgnorePatterns: ['/node_modules/(?!(@icp-sdk|@noble|@dfinity)/)'],
   moduleNameMapper: pathsToModuleNameMapper(
     {
       '@declarations': ['./declarations'],

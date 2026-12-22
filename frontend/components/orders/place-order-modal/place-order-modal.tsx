@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { Controller, SubmitHandler, useForm, useFormState } from 'react-hook-form';
+import { Controller, Resolver, SubmitHandler, useForm, useFormState } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z as zod } from 'zod';
 import {
@@ -64,13 +64,14 @@ const PlaceOrderModal = ({ kind, isOpen, onClose }: PlaceOrderModalProps) => {
     reset: resetForm,
   } = useForm<PlaceOrderFormValues>({
     defaultValues,
-    resolver: zodResolver(schema),
+    // the schema validates the raw input strings, form values are typed by their meaning (pre-existing mismatch)
+    resolver: zodResolver(schema) as unknown as Resolver<PlaceOrderFormValues>,
     mode: 'onChange',
   });
 
   const { isDirty, isValid } = useFormState({ control });
 
-  const { mutate: placeOrder, error, isLoading, reset: resetApi } = usePlaceOrder(kind);
+  const { mutate: placeOrder, error, isPending: isLoading, reset: resetApi } = usePlaceOrder(kind);
 
   const { data: symbols } = useTokenInfoMap();
   const { data: quoteLedger } = useQuoteLedger();

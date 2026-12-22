@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { Controller, SubmitHandler, useForm, useFormState } from 'react-hook-form';
+import { Controller, Resolver, SubmitHandler, useForm, useFormState } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z as zod } from 'zod';
 import { Box, Button, FormControl, FormLabel, Input, Modal, ModalClose, ModalDialog, Typography } from '@mui/joy';
@@ -46,13 +46,14 @@ const WithdrawCreditModal = ({ isOpen, onClose, ledger }: WithdrawCreditModalPro
     reset: resetForm,
   } = useForm<WithdrawCreditFormValues>({
     defaultValues,
-    resolver: zodResolver(schema),
+    // the schema validates the raw input strings, form values are typed by their meaning (pre-existing mismatch)
+    resolver: zodResolver(schema) as unknown as Resolver<WithdrawCreditFormValues>,
     mode: 'onChange',
   });
 
   const { isDirty, isValid } = useFormState({ control });
 
-  const { mutate: withdraw, error, isLoading, reset: resetApi } = useWithdrawCredit();
+  const { mutate: withdraw, error, isPending: isLoading, reset: resetApi } = useWithdrawCredit();
 
   const { data: symbols } = useTokenInfoMap();
   const getTokenDecimals = (ledger: string): number => {

@@ -61,7 +61,7 @@ const DarkOrdersModal = ({ isOpen, onClose, editLedger, editOrders }: DarkOrders
 
   const { data: symbols } = useTokenInfoMap();
   const { data: quoteLedger } = useQuoteLedger();
-  const { mutate: manage, error, isLoading, reset: resetApi } = useManageDarkOrderBook();
+  const { mutate: manage, error, isPending: isLoading, reset: resetApi } = useManageDarkOrderBook();
 
   const getLedgerPrincipal = (symbol: string): Principal | null => {
     const mapItem = (symbols || []).find(([p, s]) => s.symbol === symbol);

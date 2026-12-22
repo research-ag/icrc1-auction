@@ -1,4 +1,4 @@
-import { identityProviderUrl, isLocalNetwork } from '../frontend/integration/network';
+import { identityProviderConfig, identityProviderUrl, isLocalNetwork } from '../frontend/integration/network';
 
 // Regression tests: the frontend must detect mainnet vs local from the page it is served on.
 // `process.env.DFX_NETWORK` is not set in Vite builds (like here in jest), which made production builds
@@ -23,5 +23,14 @@ describe('frontend network detection', () => {
     expect(identityProviderUrl(local, 'rdmx6-jaaaa-aaaaa-aaadq-cai')).toBe(
       'http://rdmx6-jaaaa-aaaaa-aaadq-cai.localhost:8000/#authorize',
     );
+  });
+
+  test('auth client uses mainnet defaults on mainnet and the local II canister locally', () => {
+    expect(identityProviderConfig(mainnet, 'rdmx6-jaaaa-aaaaa-aaadq-cai')).toBeUndefined();
+    expect(identityProviderConfig(local, undefined)).toBeUndefined();
+    expect(identityProviderConfig(local, 'rdmx6-jaaaa-aaaaa-aaadq-cai')).toEqual({
+      authorizeUrl: 'http://rdmx6-jaaaa-aaaaa-aaadq-cai.localhost:8000/#authorize',
+      canisterId: 'rdmx6-jaaaa-aaaaa-aaadq-cai',
+    });
   });
 });

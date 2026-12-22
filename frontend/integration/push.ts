@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from 'react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryWithCallbacks } from '../queryClient';
 import { useSnackbar } from 'notistack';
 import { useAuction, useAuctionCanisterId } from './index';
 import { useIdentity } from './identity';
@@ -23,12 +24,14 @@ export const useGetUserSettings = () => {
   const { identity } = useIdentity();
   const principalText = identity?.getPrincipal?.().toText?.();
   const isAnonymous = !principalText || principalText === '2vxsx-fae';
-  return useQuery(['userSettings', principalText], async () => auction.getUserSettings(), {
+  return useQueryWithCallbacks({
+    queryKey: ['userSettings', principalText],
+    queryFn: async () => auction.getUserSettings(),
     enabled: !isAnonymous,
     placeholderData: { pushNotificationsEnabled: false },
     onError: (err: unknown) => {
       console.error('[push] getUserSettings failed', err);
-      queryClient.removeQueries(['userSettings', principalText]);
+      queryClient.removeQueries({ queryKey: ['userSettings', principalText] });
     },
   });
 };
@@ -39,10 +42,11 @@ export const useUpdateUserSettings = () => {
   const { enqueueSnackbar } = useSnackbar();
   const { identity } = useIdentity();
   const principalText = identity?.getPrincipal?.().toText?.();
-  return useMutation((pushNotificationsEnabled: boolean) => auction.updateUserSettings({ pushNotificationsEnabled }), {
+  return useMutation({
+    mutationFn: (pushNotificationsEnabled: boolean) => auction.updateUserSettings({ pushNotificationsEnabled }),
     onSuccess: () => {
       // Invalidate settings for the current principal only
-      queryClient.invalidateQueries(['userSettings', principalText]);
+      queryClient.invalidateQueries({ queryKey: ['userSettings', principalText] });
     },
     onError: (err: unknown) => {
       enqueueSnackbar(`Failed to update user settings: ${err}`, { variant: 'error' });
@@ -223,6 +227,6 @@ export const useWebPush = () => {
     }));
   }, [settings?.pushNotificationsEnabled]);
 
-  const uiLoading = initializing || refreshing || settingsLoading || updateSettings.isLoading;
-  return { status, enable, disable, loading: updateSettings.isLoading, uiLoading };
+  const uiLoading = initializing || refreshing || settingsLoading || updateSettings.isPending;
+  return { status, enable, disable, loading: updateSettings.isPending, uiLoading };
 };

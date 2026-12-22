@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { Controller, SubmitHandler, useForm, useFormState } from 'react-hook-form';
+import { Controller, Resolver, SubmitHandler, useForm, useFormState } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z as zod } from 'zod';
 import { Box, Button, FormControl, FormLabel, Input, Modal, ModalClose, ModalDialog, Typography } from '@mui/joy';
@@ -41,13 +41,14 @@ const WithdrawCyclesModal = ({ isOpen, onClose }: WithdrawCyclesModalProps) => {
     reset: resetForm,
   } = useForm<WithdrawCyclesFormValues>({
     defaultValues,
-    resolver: zodResolver(schema),
+    // the schema validates the raw input strings, form values are typed by their meaning (pre-existing mismatch)
+    resolver: zodResolver(schema) as unknown as Resolver<WithdrawCyclesFormValues>,
     mode: 'onChange',
   });
 
   const { isDirty, isValid } = useFormState({ control });
 
-  const { mutate: withdraw, error, isLoading, reset: resetApi } = useWithdrawCycles();
+  const { mutate: withdraw, error, isPending: isLoading, reset: resetApi } = useWithdrawCycles();
 
   const submit: SubmitHandler<WithdrawCyclesFormValues> = data => {
     withdraw(

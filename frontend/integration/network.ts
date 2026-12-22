@@ -14,3 +14,12 @@ export const identityProviderUrl = (location: PageLocation, localIiCanisterId?: 
   const port = location.port ? `:${location.port}` : '';
   return `${location.protocol}//${localIiCanisterId}.localhost${port}/#authorize`;
 };
+
+// Identity provider option for `new AuthClient(...)`: undefined means mainnet Internet Identity.
+export const identityProviderConfig = (
+  location: PageLocation,
+  localIiCanisterId?: string,
+): { authorizeUrl: string; canisterId: string } | undefined =>
+  isLocalNetwork(location) && localIiCanisterId
+    ? { authorizeUrl: identityProviderUrl(location, localIiCanisterId), canisterId: localIiCanisterId }
+    : undefined;

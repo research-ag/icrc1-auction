@@ -45,7 +45,7 @@ const AddOwnerModal = ({ isOpen, onClose }: AddModalProps) => {
 
   const { isDirty, isValid } = useFormState({ control });
 
-  const { mutate: addAdmin, error, isLoading, reset: resetApi } = useAddAdmin();
+  const { mutate: addAdmin, error, isPending: isLoading, reset: resetApi } = useAddAdmin();
 
   const submit: SubmitHandler<AddFormValues> = data => {
     addAdmin(Principal.fromText(data.principal), {
