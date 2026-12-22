@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "mopsTomlDepsHash": "c89dea997ad7ba8647d13c5cacac335e0b30e41e0dada8c4cd31a778039207fe",
+  "mopsTomlDepsHash": "0a4353580da908adb01f3fe75b10860d43fd22b4284c6b82ecf0dfca19587fc3",
   "deps": {
     "auction": "3.0.5",
     "bench-helper": "0.0.3",
@@ -10,7 +10,7 @@
     "icrc-84": "0.1.4",
     "motoko-scheduler": "https://github.com/research-ag/motoko-scheduler#master@88bafb53eec6e31939c26b80d09c29d35fe6f643",
     "promtracker": "1.0.1",
-    "safe-financial-math": "https://github.com/research-ag/safe-financial-math#master@b146110b630b9d0f68f5efb3a0e5d180fb25e550",
+    "safe-financial-math": "https://github.com/research-ag/safe-financial-math#main@ff39c577fb7574f94f8250a3320e8840bef1ef63",
     "sha2": "0.1.14",
     "token-handler": "https://github.com/research-ag/token-handler#04fedaeaa56534d5e565ff47fab93d8b22f6df33"
   },
@@ -51,8 +51,8 @@
       "hash": "a7e36938735d1f1ad1b19d94c844a7b8f172d7f4d34ab1c624cbe504c880beca"
     },
     "safe-financial-math": {
-      "resolved": "b146110b630b9d0f68f5efb3a0e5d180fb25e550",
-      "hash": "c22215ef7e8dfa6c0e233593f004380ef9f7156bff229edbfda7d5f7d60eda24"
+      "resolved": "ff39c577fb7574f94f8250a3320e8840bef1ef63",
+      "hash": "97e4ab398a6c68557b78b6e4002dc204298ac6d39b1541b9f546f061a8ea0d63"
     },
     "token-handler": {
       "resolved": "04fedaeaa56534d5e565ff47fab93d8b22f6df33",
