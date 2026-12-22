@@ -11,6 +11,8 @@ const PriceHistoryTable = () => {
   const [offset, setOffset] = useState(0);
   const [items, setItems] = useState([] as any[]);
   const { data, isFetching, isError } = usePriceHistory(LIMIT, offset);
+  // a short page is the last one: without this the empty sentinel stays visible and paging never stops
+  const hasMore = !data || data.length === LIMIT;
 
   const { data: quoteLedger } = useQuoteLedger();
   const { data: symbols } = useTokenInfoMap();
@@ -32,7 +34,7 @@ const PriceHistoryTable = () => {
   useEffect(() => {
     const observer = new IntersectionObserver(
       entries => {
-        if (entries[0].isIntersecting && !isFetching && !isError) {
+        if (entries[0].isIntersecting && !isFetching && !isError && hasMore) {
           // Load next page when scrolled to bottom
           setOffset(prevOffset => prevOffset + LIMIT);
         }
@@ -49,7 +51,7 @@ const PriceHistoryTable = () => {
         observer.unobserve(observerRef.current);
       }
     };
-  }, [isFetching, isError]);
+  }, [isFetching, isError, hasMore]);
 
   return (
     <Box sx={{ width: '100%', overflow: 'auto' }}>

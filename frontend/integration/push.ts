@@ -20,7 +20,6 @@ export type PushStatus = {
 
 export const useGetUserSettings = () => {
   const { auction } = useAuction();
-  const queryClient = useQueryClient();
   const { identity } = useIdentity();
   const principalText = identity?.getPrincipal?.().toText?.();
   const isAnonymous = !principalText || principalText === '2vxsx-fae';
@@ -29,10 +28,8 @@ export const useGetUserSettings = () => {
     queryFn: async () => auction.getUserSettings(),
     enabled: !isAnonymous,
     placeholderData: { pushNotificationsEnabled: false },
-    onError: (err: unknown) => {
-      console.error('[push] getUserSettings failed', err);
-      queryClient.removeQueries({ queryKey: ['userSettings', principalText] });
-    },
+    // no removeQueries here: removing the mounted query refetches it at once, an endless loop while the call fails
+    onError: (err: unknown) => console.error('[push] getUserSettings failed', err),
   });
 };
 

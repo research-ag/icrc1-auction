@@ -105,50 +105,34 @@ export const useAuction = () => {
 };
 
 export const useQuoteLedger = () => {
-  const queryClient = useQueryClient();
   const { auction } = useAuction();
   return useQueryWithCallbacks({
     queryKey: ['quoteLedger'],
     queryFn: () => auction.getQuoteLedger(),
-    onError: () => {
-      queryClient.removeQueries({ queryKey: ['quoteLedger'] });
-    },
   });
 };
 
 export const useSessionsCounter = () => {
-  const queryClient = useQueryClient();
   const { auction } = useAuction();
   return useQueryWithCallbacks({
     queryKey: ['sessionsCounter'],
     queryFn: () => auction.nextSession().then(({ counter }) => counter),
-    onError: () => {
-      queryClient.removeQueries({ queryKey: ['sessionsCounter'] });
-    },
   });
 };
 
 export const useMinimumOrder = () => {
-  const queryClient = useQueryClient();
   const { auction } = useAuction();
   return useQueryWithCallbacks({
     queryKey: ['minimumOrder'],
     queryFn: () => auction.settings().then(({ orderQuoteVolumeMinimum }) => orderQuoteVolumeMinimum),
-    onError: () => {
-      queryClient.removeQueries({ queryKey: ['minimumOrder'] });
-    },
   });
 };
 
 export const usePrincipalToSubaccount = (p: Principal) => {
-  const queryClient = useQueryClient();
   const { auction } = useAuction();
   return useQueryWithCallbacks({
     queryKey: ['subaccount_' + p.toText()],
     queryFn: async () => auction.principalToSubaccount(p),
-    onError: () => {
-      queryClient.removeQueries({ queryKey: ['subaccount_' + p.toText()] });
-    },
   });
 };
 
@@ -188,8 +172,6 @@ export const useListAssets = () => {
     onSettled: _ => queryClient.invalidateQueries({ queryKey: ['assetInfos'] }),
     onError: err => {
       enqueueSnackbar(`Failed to fetch credits: ${err}`, { variant: 'error' });
-      queryClient.removeQueries({ queryKey: ['assets'] });
-      queryClient.removeQueries({ queryKey: ['assetInfos'] });
     },
   });
 };
@@ -242,7 +224,6 @@ export const useTokenInfoMap = () => {
     },
     onError: err => {
       enqueueSnackbar(`Failed to fetch asset info: ${err}`, { variant: 'error' });
-      queryClient.removeQueries({ queryKey: ['assetInfos'] });
     },
   });
 };
@@ -253,7 +234,6 @@ export const useAuctionQuery = () => {
   const { identity } = useIdentity();
   const canisterId = useAuctionCanisterId();
   const principalText = identity?.getPrincipal?.().toText?.();
-  const queryClient = useQueryClient();
   return useQueryWithCallbacks({
     queryKey: ['auctionQuery', canisterId, principalText],
     queryFn: async () => {
@@ -271,7 +251,6 @@ export const useAuctionQuery = () => {
     },
     onError: err => {
       enqueueSnackbar(`Failed to query auction: ${err}`, { variant: 'error' });
-      queryClient.removeQueries({ queryKey: ['auctionQuery'] });
     },
   });
 };
@@ -322,7 +301,6 @@ export const useNotify = () => {
 };
 
 export const useBtcAddress = (p: Principal) => {
-  const queryClient = useQueryClient();
   const { auction } = useAuction();
   const canisterId = useAuctionCanisterId();
   const { enqueueSnackbar } = useSnackbar();
@@ -335,7 +313,6 @@ export const useBtcAddress = (p: Principal) => {
       });
     },
     onError: err => {
-      queryClient.removeQueries({ queryKey: ['btc_addrr_' + p.toText()] });
       enqueueSnackbar(`${err}`, { variant: 'error' });
     },
   });
@@ -472,7 +449,6 @@ export const useTransactionHistory = (auctionQueryData: AuctionQueryResponse | u
 };
 
 export const usePriceHistory = (limit: number, offset: number) => {
-  const queryClient = useQueryClient();
   const { auction } = useAuction();
   const { enqueueSnackbar } = useSnackbar();
 
@@ -488,7 +464,6 @@ export const usePriceHistory = (limit: number, offset: number) => {
     placeholderData: keepPreviousData,
     onError: err => {
       enqueueSnackbar(`Failed to fetch price history: ${err}`, { variant: 'error' });
-      queryClient.removeQueries({ queryKey: ['price-history'] });
     },
   });
 };
@@ -581,7 +556,6 @@ export const useWithdrawCredit = () => {
 };
 
 export const useGetAdmins = () => {
-  const queryClient = useQueryClient();
   const { auction } = useAuction();
 
   const { enqueueSnackbar } = useSnackbar();
@@ -591,7 +565,6 @@ export const useGetAdmins = () => {
     queryFn: () => auction.listAdmins(),
     onError: () => {
       enqueueSnackbar('Failed to fetch owners', { variant: 'error' });
-      queryClient.removeQueries({ queryKey: ['admins'] });
     },
   });
 };
