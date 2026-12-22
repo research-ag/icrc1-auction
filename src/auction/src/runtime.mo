@@ -498,8 +498,13 @@ module {
         let baseAccount = user.getAccount(assetId);
         var quoteToLock = 0;
         var baseToLock = 0;
-        label il for ({ kind; price; volume } in orders.values()) {
+        label il for ({ kind; price = rawPrice; volume } in orders.values()) {
           let ordersService = (switch (kind) { case (#ask) { asks }; case (#bid) { bids } });
+          // same validation as for regular orders, invalid dark orders are skipped
+          if (volume == 0) continue il;
+          let ?price = roundPriceDigits(rawPrice) else continue il;
+          if (ordersService.isOrderLow(assetId, asset, volume, price)) continue il;
+          if (volume % getBaseVolumeStep(price) != 0) continue il;
           let order : T.Order = {
             userPrincipal;
             userId = userIndex;

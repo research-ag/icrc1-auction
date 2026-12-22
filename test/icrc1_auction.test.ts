@@ -542,6 +542,20 @@ describe('ICRC1 Auction', () => {
   });
 
   describe('dark order books', () => {
+    test('should not accept dark order book for the quote token', async () => {
+      await prepareDeposit(user);
+      const res = await auction.manageDarkOrderBooks(
+        [[quoteLedgerPrincipal, [await encryptOrders([{ kind: 'bid', volume: 1000, price: 1.0 }])]]],
+        [],
+      );
+      expect(res).toEqual({ Err: { UnknownAsset: quoteLedgerPrincipal } });
+      const [[, info]] = await auction.icrc84_query([quoteLedgerPrincipal]);
+      expect(info.credit).toEqual(500_000_000n);
+      expect((await auction.auction_query([], { ...auctionQueryEmpty, credits: [true] })).credits).toEqual([
+        [quoteLedgerPrincipal, { available: 500_000_000n, locked: 0n, total: 500_000_000n }],
+      ]);
+    });
+
     test('should be able to place and remove dark orders', async () => {
       await prepareDeposit(user);
       await auction.manageDarkOrderBooks(

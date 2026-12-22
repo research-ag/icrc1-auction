@@ -1001,6 +1001,8 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     let pureArgs = VarArray.repeat<(Auction.AssetId, ?Auction.EncryptedOrderBook)>((0, null), args.size());
     for (i in args.keys()) {
       let ?assetId = getAssetId(args[i].0) else return #Err(#UnknownAsset(args[i].0));
+      // the quote token is never traded against itself, a dark order book for it would stay locked forever
+      if (assetId == auction.quoteAssetId) return #Err(#UnknownAsset(args[i].0));
       pureArgs[i] := (assetId, args[i].1);
     };
     auction.manageDarkOrderBooks(caller, VarArray.toArray(pureArgs), expectedAccountRevision, auctionRuntime) |> R.toUpper(_);
