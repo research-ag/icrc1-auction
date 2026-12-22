@@ -128,10 +128,11 @@ module {
       vetKey,
       darkOrderBook |> Array.map<(Principal, T.EncryptedOrderBook), T.EncryptedOrderBook>(_, func(_, ob) = ob),
     );
-    assetInfo.darkOrderBooks.decrypted := ?Array.tabulate<(Principal, [T.DecryptedOrderData])>(
+    assetInfo.darkOrderBooks.decrypted := ?Array.tabulate<(Principal, T.EncryptedOrderBook, [T.DecryptedOrderData])>(
       decrypted.size(),
       func(i) = (
         darkOrderBook[i].0,
+        darkOrderBook[i].1,
         switch (decrypted[i]) {
           case (?d) d;
           case (null) [];

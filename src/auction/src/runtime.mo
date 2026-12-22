@@ -466,7 +466,14 @@ module {
       let ?decryptedOrderBooks = asset.darkOrderBooks.decrypted else Prim.trap("Dark order books were not decrypted");
       var asksQueue : PureList.List<T.Order> = null;
       var bidsQueue : PureList.List<T.Order> = null;
-      label l for ((userPrincipal, orders) in decryptedOrderBooks.values()) {
+      label l for ((userPrincipal, decryptedFrom, orders) in decryptedOrderBooks.values()) {
+        // the book could be cancelled or replaced while it was being decrypted. Only the book that was decrypted is processed,
+        // a cancelled one is already unlocked and a replacement stays for the next session
+        switch (asset.darkOrderBooks.encrypted.get(userPrincipal)) {
+          case (?current) if (current != decryptedFrom) continue l;
+          case (null) continue l;
+        };
+        ignore asset.putDarkOrderBook(userPrincipal, null);
         let ?userIndex = auction.users.getIndex(userPrincipal) else continue l;
         let user = auction.users.atIndex(userIndex);
         let ?quoteAccount = user.getAccount(auction.quoteAssetId) else Prim.trap("Can never happen");
@@ -520,7 +527,6 @@ module {
         };
         ignore user.putDarkOrderBook(assetId, null);
       };
-      asset.darkOrderBooks.encrypted := Map.empty();
       asset.darkOrderBooks.decrypted := null;
       (asksQueue, bidsQueue);
     };

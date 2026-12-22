@@ -26,7 +26,7 @@ do {
   ignore auction.placeOrder(seller, #ask, ft, #delayed, 10_000, 1.0, null, runtime);
   ignore auction.placeOrder(buyer, #bid, ft, #delayed, 20_000, 1.0, null, runtime);
   // what decryption would produce: dark ask 10_000 @ 1.0
-  auction.assets.getAsset(ft).darkOrderBooks.decrypted := ?[(darkSeller, [{ kind = #ask; price = 1.0; volume = 10_000 }])];
+  auction.assets.getAsset(ft).darkOrderBooks.decrypted := ?[(darkSeller, ("\00", "\00"), [{ kind = #ask; price = 1.0; volume = 10_000 }])];
 
   auction.processAsset(ft, runtime);
 
@@ -49,7 +49,7 @@ do {
   ignore auction.manageDarkOrderBooks(darkBuyer, [(ft, ?("\00", "\00"))], null, runtime);
   ignore auction.placeOrder(buyer, #bid, ft, #delayed, 10_000, 1.0, null, runtime);
   ignore auction.placeOrder(seller, #ask, ft, #delayed, 20_000, 1.0, null, runtime);
-  auction.assets.getAsset(ft).darkOrderBooks.decrypted := ?[(darkBuyer, [{ kind = #bid; price = 1.0; volume = 10_000 }])];
+  auction.assets.getAsset(ft).darkOrderBooks.decrypted := ?[(darkBuyer, ("\00", "\00"), [{ kind = #bid; price = 1.0; volume = 10_000 }])];
 
   auction.processAsset(ft, runtime);
 
@@ -74,7 +74,7 @@ do {
   ignore auction.placeOrder(seller, #ask, ft, #delayed, 10_000, 1.0, null, runtime);
   ignore auction.placeOrder(buyer, #bid, ft, #delayed, 10_000, 1.0, null, runtime);
   // zero-volume dark ask at the best price
-  auction.assets.getAsset(ft).darkOrderBooks.decrypted := ?[(darkSeller, [{ kind = #ask; price = 0.5; volume = 0 }])];
+  auction.assets.getAsset(ft).darkOrderBooks.decrypted := ?[(darkSeller, ("\00", "\00"), [{ kind = #ask; price = 0.5; volume = 0 }])];
 
   auction.processAsset(ft, runtime);
 

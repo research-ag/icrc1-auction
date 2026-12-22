@@ -76,8 +76,8 @@ module {
     };
     darkOrderBooks : {
       var encrypted : Map.Map<Principal, EncryptedOrderBook>;
-      // set right before auction execution
-      var decrypted : ?[(Principal, [DecryptedOrderData])];
+      // set right before auction execution, together with the encrypted book each entry was decrypted from
+      var decrypted : ?[(Principal, EncryptedOrderBook, [DecryptedOrderData])];
     };
     var lastRate : Float;
     var lastImmediateRate : Float;
