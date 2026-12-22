@@ -1,6 +1,6 @@
 use serde_bytes::ByteBuf;
 pub type VetKeyPublicKey = ByteBuf;
-use ic_cdk::management_canister::{VetKDCurve, VetKDDeriveKeyArgs, VetKDKeyId, VetKDPublicKeyArgs};
+use ic_cdk_management_canister::{VetKDCurve, VetKDDeriveKeyArgs, VetKDKeyId, VetKDPublicKeyArgs};
 use ic_cdk::{init, update};
 use ic_stable_structures::memory_manager::{MemoryId, MemoryManager, VirtualMemory};
 use ic_stable_structures::{Cell as StableCell, DefaultMemoryImpl};
@@ -19,7 +19,7 @@ thread_local! {
         RefCell::new(StableCell::init(
             MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(0))),
             String::new(),
-        ).expect("failed to initialize key name"));
+        ));
 }
 
 const DOMAIN_SEPARATOR: &str = "basic_timelock_ibe_example_dapp";
@@ -27,7 +27,7 @@ const DOMAIN_SEPARATOR: &str = "basic_timelock_ibe_example_dapp";
 #[init]
 fn init(key_name_string: String) {
     KEY_NAME.with_borrow_mut(|key_name| {
-        key_name.set(key_name_string).expect("failed to set key name");
+        key_name.set(key_name_string);
     });
 }
 
@@ -43,7 +43,7 @@ async fn get_ibe_public_key() -> VetKeyPublicKey {
         key_id: key_id(),
     };
 
-    let result = ic_cdk::management_canister::vetkd_public_key(&request)
+    let result = ic_cdk_management_canister::vetkd_public_key(&request)
         .await
         .expect("call to vetkd_public_key failed");
 
@@ -88,7 +88,7 @@ async fn decrypt_vetkey(identity: Vec<u8>) -> Vec<u8> {
         transport_public_key: transport_secret_key.public_key().to_vec(),
     };
 
-    let result = ic_cdk::management_canister::vetkd_derive_key(&request)
+    let result = ic_cdk_management_canister::vetkd_derive_key(&request)
         .await
         .expect("call to vetkd_derive_key failed");
 
@@ -164,7 +164,7 @@ async fn encrypted_symmetric_key_for_user(transport_public_key: Vec<u8>) -> Vec<
         transport_public_key,
     };
 
-    let result = ic_cdk::management_canister::vetkd_derive_key(&request)
+    let result = ic_cdk_management_canister::vetkd_derive_key(&request)
         .await
         .expect("call to vetkd_derive_key failed");
 

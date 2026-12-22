@@ -8,6 +8,6 @@ crate-type = ["cdylib"]
 path = "lib.rs"
 
 [dependencies]
-candid = "0.10.10"
-ic-cdk = "0.18.3"
-serde_bytes = "0.11.15"
+candid = "0.10.42"
+ic-cdk = "0.20.4"
+serde_bytes = "0.11.19"

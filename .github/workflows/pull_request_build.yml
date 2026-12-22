@@ -53,7 +53,7 @@ jobs:
           # The retry loop also guards against transient download hiccups that
           # produce the same rename error on a single run.
           for i in 1 2 3 4 5; do
-            rustup toolchain install 1.86.0 --profile minimal --target wasm32-unknown-unknown && break
+            rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown && break
             echo "rustup toolchain install failed (attempt $i), retrying in 10s..."
             sleep 10
           done
