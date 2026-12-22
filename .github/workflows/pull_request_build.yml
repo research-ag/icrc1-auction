@@ -78,6 +78,10 @@ jobs:
         run: |
           mops test
 
+      - name: Run crypto canister tests
+        run: |
+          cargo test -p crypto
+
       - name: Run tests
         run: |
           npm run test
