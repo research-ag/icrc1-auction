@@ -4,7 +4,8 @@ const config: JestConfigWithTsJest = {
   watch: false,
   preset: 'ts-jest/presets/js-with-ts',
   testEnvironment: 'node',
-  testTimeout: 10000,
+  // PocketIC setups with several subnets take more than 10 s on CI runners
+  testTimeout: 60000,
   globalSetup: './jest.setup.ts',
   globalTeardown: './jest.teardown.ts',
   transform: {
