@@ -16,7 +16,7 @@
     "format": "prettier --write '**/*.{mo,json,md,ts,tsx,js}'",
     "format:check": "prettier --check '**/*.{mo,json,md,ts,tsx,js}'",
     "bench:check": "node scripts/check-bench.mjs",
-    "pretest": "sh scripts/fetch-icrc1-ledger.sh && mops build ckbtc_minter_mock",
+    "pretest": "sh scripts/fetch-icrc1-ledger.sh && mops build ckbtc_minter_mock cycles_ledger_mock",
     "test": "jest -c ./test/jest.config.ts"
   },
   "devDependencies": {

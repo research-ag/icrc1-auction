@@ -667,6 +667,12 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       throw err;
     };
     switch (withdrawalResult) {
+      case (#Err(#FailedToWithdraw x)) {
+        // the cycles ledger burned amount + fee and gave back amount - fee (nothing if amount <= fee):
+        // the user pays what it kept, not the pool
+        rollbackCredit(Nat.min(args.amount, 2 * ledgerFee));
+        #Err(#FailedToWithdraw x);
+      };
       case (#Err err) {
         rollbackCredit(0);
         #Err(err);

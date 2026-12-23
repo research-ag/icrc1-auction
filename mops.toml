@@ -19,6 +19,9 @@ main = "test/mocks/icrc1_ledger_mock.mo"
 [canisters.icrc1_ledger_mock_2]
 main = "test/mocks/icrc1_ledger_mock.mo"
 
+[canisters.cycles_ledger_mock]
+main = "test/mocks/cycles_ledger_mock.mo"
+
 [canisters.ckbtc_minter_mock]
 main = "test/mocks/ckbtc_minter_mock.mo"
 
