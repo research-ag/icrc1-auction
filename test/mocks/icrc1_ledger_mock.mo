@@ -92,6 +92,8 @@ persistent actor class ICRC1Ledger(symbol_ : ?Text, decimals_ : ?Nat8) = self {
 
   public shared query func icrc1_fee() : async Nat = fee;
 
+  public shared query func icrc1_minting_account() : async ?{ owner : Principal; subaccount : ?Blob } = null;
+
   public shared query func icrc1_metadata() : async [(Text, { #Int : Int; #Nat : Nat; #Blob : Blob; #Text : Text })] = [
     ("icrc1:decimals", #Nat(Nat8.toNat(TOKEN_DECIMALS))),
     ("icrc1:name", #Text("Mock")),

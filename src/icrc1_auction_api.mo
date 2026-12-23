@@ -87,8 +87,12 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     }
   ) = actor (Principal.toText(TCYCLES_LEDGER_PRINCIPAL));
 
+  type Account = { owner : Principal; subaccount : ?Blob };
+
   type AssetInfo = {
     ledgerPrincipal : Principal;
+    // transfers to this account are burns
+    mintingAccount : ?Account;
     minAskVolume : Nat;
     handler : TokenHandler.TokenHandler;
     symbol : Text;
@@ -268,13 +272,22 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       };
     };
     assertQuoteFirst();
-    let canister = actor (Principal.toText(ledgerPrincipal)) : (actor { icrc1_decimals : () -> async Nat8; icrc1_symbol : () -> async Text; icrc1_fee : () -> async Nat });
+    let canister = actor (Principal.toText(ledgerPrincipal)) : (
+      actor {
+        icrc1_decimals : () -> async Nat8;
+        icrc1_symbol : () -> async Text;
+        icrc1_fee : () -> async Nat;
+        icrc1_minting_account : () -> async ?Account;
+      }
+    );
     let decimalsCall = canister.icrc1_decimals();
     let symbolCall = canister.icrc1_symbol();
     let feeCall = canister.icrc1_fee();
+    let mintingAccountCall = canister.icrc1_minting_account();
     let decimals = Nat8.toNat(await decimalsCall);
     let symbol = await symbolCall;
     let fee = await feeCall;
+    let mintingAccount = await mintingAccountCall;
 
     // other registrations may have finished while waiting for the ledger
     assertQuoteFirst();
@@ -285,6 +298,7 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     assert id == auction.assets.nAssets();
     assets.add({
       ledgerPrincipal;
+      mintingAccount;
       minAskVolume;
       handler = TokenHandler.new({
         ownPrincipal = Principal.fromActor(self);
@@ -567,9 +581,20 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     };
   };
 
+  // no subaccount is the same account as the subaccount of 32 zero bytes
+  func isSameAccount(a : Account, b : Account) : Bool {
+    let defaultSubaccount : Blob = "\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00";
+    Principal.equal(a.owner, b.owner) and Option.get(a.subaccount, defaultSubaccount) == Option.get(b.subaccount, defaultSubaccount);
+  };
+
   public shared ({ caller }) func icrc84_withdraw(args : ICRC84.WithdrawArgs) : async ICRC84.WithdrawResponse {
     withdrawCounter.add(1);
     let ?assetId = getAssetId(args.token) else throw Error.reject("Unknown token");
+    // withdrawals don't burn tokens
+    switch (assets.at(assetId).mintingAccount) {
+      case (?m) if (isSameAccount(args.to, m)) return #Err(#CallLedgerError({ message = "Unsupported destination account" }));
+      case (null) {};
+    };
     let handler = assets.at(assetId).handler;
     let destination = to_candid (#icrc1Address(args.to.owner, args.to.subaccount) : WithdrawalDestination);
     let (rollbackCredit, doneCallback) = switch (auction.deductCredit(caller, assetId, args.amount, ?destination)) {

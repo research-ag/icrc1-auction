@@ -258,6 +258,52 @@ describe('Allowance deposits with the ICRC-1 ledger', () => {
     expect(await credit()).toEqual(shortfall);
   }, 120_000);
 
+  // a withdrawal to the minting account would be a burn
+  test('should not withdraw to the minting account', async () => {
+    await ledger.icrc2_approve({
+      spender: { owner: auctionPrincipal, subaccount: await auction.principalToSubaccount(user.getPrincipal()) },
+      amount: 1_000_000n,
+      fee: [],
+      memo: [],
+      from_subaccount: [],
+      created_at_time: [],
+      expected_allowance: [],
+      expires_at: [],
+    });
+    await auction.icrc84_deposit({
+      token: ledgerPrincipal,
+      amount: 1_000_000n - FEE,
+      from: { owner: user.getPrincipal(), subaccount: [] },
+      expected_fee: [],
+    });
+    const fees = await auction.icrc84_token_info(ledgerPrincipal);
+
+    // the minting account is the controller, and no subaccount is the same as 32 zero bytes
+    for (const subaccount of [[], [new Uint8Array(32)]] as ([] | [Uint8Array])[]) {
+      const res = await auction.icrc84_withdraw({
+        token: ledgerPrincipal,
+        to: { owner: controller.getPrincipal(), subaccount },
+        amount: 500_000n,
+        expected_fee: [],
+      });
+      expect(res).toEqual({ Err: { CallLedgerError: { message: 'Unsupported destination account' } } });
+    }
+
+    expect(await credit()).toEqual(1_000_000n - FEE);
+    expect(await auction.icrc84_token_info(ledgerPrincipal)).toEqual(fees);
+    // other accounts of the minting account's owner are ordinary accounts
+    const other = new Uint8Array(32).fill(1);
+    expect(
+      await auction.icrc84_withdraw({
+        token: ledgerPrincipal,
+        to: { owner: controller.getPrincipal(), subaccount: [other] },
+        amount: 500_000n,
+        expected_fee: [],
+      }),
+    ).toHaveProperty('Ok');
+    expect(await balance(controller.getPrincipal(), [other])).toEqual(500_000n - FEE);
+  });
+
   test('should record token handler events in the journal', async () => {
     await ledger.icrc1_transfer({
       to: { owner: auctionPrincipal, subaccount: await auction.principalToSubaccount(user.getPrincipal()) },
