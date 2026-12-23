@@ -3,6 +3,12 @@ x-base-image:
     moc: &moc 2.3.1
     ic-wasm: &ic_wasm 0.9.3
     mops-cli: &mops-cli 0.2.0
+  # sha256 of motoko-Linux-x86_64-<moc>.tar.gz (published on the release page), of the ic-wasm binary inside
+  # ic-wasm-x86_64-unknown-linux-musl.tar.gz and of mops-cli-linux64. Update them together with the versions.
+  sha256:
+    moc: &moc_sha256 0682f4e06f01cfec0b2319fee87557164e00cbb9d0377633f5620da2410105df
+    ic-wasm: &ic_wasm_sha256 e3d9574504b4ab9d0aee62b861cc4bb775333d24de7d1bda5c26136abb34c2aa
+    mops-cli: &mops_cli_sha256 f3e2fa4bcc0e2c6e9956b2fc7b65ae9139f5cc8aa107307b7a15d89bda494ee7
   name: &base_name "ghcr.io/research-ag/motoko-build:moc-2.3.1"
 
 services:
@@ -13,8 +19,11 @@ services:
       dockerfile: Dockerfile.base
       args:
         MOC_VERSION: *moc
+        MOC_SHA256: *moc_sha256
         IC_WASM_VERSION: *ic_wasm
+        IC_WASM_SHA256: *ic_wasm_sha256
         MOPS_CLI_VERSION: *mops-cli
+        MOPS_CLI_SHA256: *mops_cli_sha256
     image: *base_name
   wasm:
     platform: linux/amd64

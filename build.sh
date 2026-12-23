@@ -1,4 +1,6 @@
 #!/bin/bash
+# stop at the first failing step, so that a failed build never prints the hash of an earlier wasm
+set -euo pipefail
 
 MOC_GC_FLAGS="" ## place any additional flags like compacting-gc, incremental-gc here
 MOC_FLAGS="$MOC_GC_FLAGS -no-check-ir --release --public-metadata candid:service --public-metadata candid:args"
@@ -12,6 +14,7 @@ if [ -f did/icrc1_auction.did ]; then
 else
     echo "icrc1_auction.did not found. Skipping metadata update."
 fi
+compress=${compress:-no}
 if [ "$compress" == "yes" ] || [ "$compress" == "y" ]; then
   gzip -nf $OUT
   sha256sum $OUT.gz
