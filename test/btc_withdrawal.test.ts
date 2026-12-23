@@ -20,7 +20,7 @@ import {
 } from '../frontend/src/bindings/declarations/icrc1_auction.did.js';
 
 // BTC withdrawals with the DFINITY ICRC-1 ledger at the mainnet id of the ckBTC ledger,
-// and a ckBTC minter mock (test/mocks/ckbtc_minter_mock.mo) that refuses every withdrawal.
+// and a ckBTC minter mock (test/mocks/ckbtc_minter_mock.mo) that mints on update_balance and refuses every withdrawal.
 
 const CKBTC_LEDGER = Principal.fromText('mxzaz-hqaaa-aaaar-qaada-cai');
 const CKBTC_MINTER = Principal.fromText('mqygn-kiaaa-aaaar-qaadq-cai');
@@ -148,5 +148,11 @@ describe('BTC withdrawals', () => {
     // every credit stays backed by tokens: the pool did not pay the 5 approvals
     expect(await held()).toEqual(1_000_000n - FEE - 5n * FEE);
     expect(await credit()).toEqual(await held());
+  });
+
+  test('should credit minted BTC even if another UTXO was not minted', async () => {
+    const before = await credit();
+    expect(await auction.btc_notify()).toHaveProperty('Ok');
+    expect(await credit()).toEqual(before + 500_000n - FEE);
   });
 });

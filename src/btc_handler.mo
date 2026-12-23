@@ -1,3 +1,4 @@
+import Array "mo:core/Array";
 import Error "mo:core/Error";
 import Int "mo:core/Int";
 import Nat "mo:core/Nat";
@@ -167,11 +168,9 @@ module {
       switch (resp) {
         case (#Err err) return #err(err);
         case (#Ok utxos) {
-          for (utxo in utxos.values()) {
-            switch (utxo) {
-              case (#Minted _) {};
-              case (_) return #err(#NotMinted);
-            };
+          // credit what was minted, even if other UTXOs of the batch were not
+          if (utxos.size() > 0 and not utxos.any(func(u) = switch (u) { case (#Minted _) true; case (_) false })) {
+            return #err(#NotMinted);
           };
         };
       };
