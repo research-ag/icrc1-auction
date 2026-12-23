@@ -1245,13 +1245,23 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
   // Auction processing functionality
 
   transient var nextAssetIdToProcess : Nat = 0;
-  // total instructions sent on last auction processing routine. Accumulated in case processing was splitted to few heartbeat calls
+  // total instructions of the last session, summed over its chunks
   transient var lastBidProcessingInstructions : Nat64 = 0;
   // amount of chunks, used for processing all assets
   transient var lastBidProcessingChunks : Nat8 = 0;
   // when spent instructions on bids processing exceeds this value, we stop iterating over assets and commit processed ones.
-  // Canister will continue processing them on next heartbeat
+  // The session goes on with the next asset in a new message
   transient let BID_PROCESSING_INSTRUCTIONS_THRESHOLD : Nat64 = 1_000_000_000;
+
+  renderer.addValue(
+    PT.bundle(
+      [
+        PT.newValue("session_chunks", [], func() = Nat8.toNat(lastBidProcessingChunks)),
+        PT.newValue("session_instructions", [], func() = Nat64.toNat(lastBidProcessingInstructions)),
+      ],
+      [],
+    )
+  );
 
   transient var vetKey : ?Blob = null;
 
@@ -1261,7 +1271,8 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     #done;
     #nextIndex : Nat;
   } {
-    let startInstructions = Prim.performanceCounter(0);
+    // instructions of the whole chunk, including the messages after each await
+    let startInstructions = Prim.performanceCounter(1);
     if (startIndex == 0) {
       vetKey := null;
     };
@@ -1294,13 +1305,15 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
         };
       };
       auction.processAsset(assetId, auctionRuntime);
-      if (Prim.performanceCounter(0) > startInstructions + BID_PROCESSING_INSTRUCTIONS_THRESHOLD) break l;
+      // the instruction limit applies per message, and the message counter restarts after each await
+      if (Prim.performanceCounter(0) > BID_PROCESSING_INSTRUCTIONS_THRESHOLD) break l;
     };
+    let chunkInstructions = Prim.performanceCounter(1) - startInstructions;
     if (startIndex == 0) {
-      lastBidProcessingInstructions := Prim.performanceCounter(0) - startInstructions;
+      lastBidProcessingInstructions := chunkInstructions;
       lastBidProcessingChunks := 1;
     } else {
-      lastBidProcessingInstructions += Prim.performanceCounter(0) - startInstructions;
+      lastBidProcessingInstructions += chunkInstructions;
       lastBidProcessingChunks += 1;
     };
     if (nextAssetId == assets.size()) {
@@ -1310,7 +1323,8 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     };
   };
 
-  func runAuction() : async () {
+  // runs the next chunk of the session in its own message, returns true when the session is complete
+  func runAuction() : async Bool {
     if (nextAssetIdToProcess == 0) {
       let startTimeDiff : Int = Nat64.toNat(Prim.time() / 1_000_000) - nextAuctionTickTimestamp * 1_000;
       sessionStartTimeGauge.update(Int.max(startTimeDiff, 0) |> Int.abs(_));
@@ -1327,13 +1341,14 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
         auction.sessionsCounter += 1;
         nextSessionTimestamp := Nat64.toNat(auctionSchedule.nextExecutionAt() / 1_000_000_000);
         nextAssetIdToProcess := 0;
+        true;
       };
       case (#nextIndex next) {
         if (next == nextAssetIdToProcess) {
           Prim.trap("Can never happen: not a single asset processed");
         };
         nextAssetIdToProcess := next;
-        ignore runAuction();
+        false;
       };
     };
   };
@@ -1389,7 +1404,7 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     };
   };
 
-  transient var _runAuction : () -> async () = func() : async () {};
+  transient var _runAuction : () -> async Bool = func() : async Bool { true };
   transient let auctionSchedule = Scheduler.Scheduler(
     AUCTION_INTERVAL_SECONDS,
     0,
@@ -1397,7 +1412,8 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       if (counter == 0) {
         sessionStartTimeBaseOffsetMetric.set(Nat64.toNat((Prim.time() / 1_000_000) % (AUCTION_INTERVAL_SECONDS * 1_000)));
       };
-      await _runAuction();
+      // the whole session runs under the scheduler's lock: while a chunk waits, the next session doesn't start
+      while (not (await _runAuction())) {};
     },
   );
   _runAuction := runAuction;
