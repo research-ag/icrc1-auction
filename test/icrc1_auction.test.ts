@@ -379,6 +379,88 @@ describe('ICRC1 Auction', () => {
     });
   });
 
+  describe('admin access', () => {
+    // some admin methods are not in the public did file: call them directly
+    const call =
+      (kind: 'update' | 'query', method: string, types: IDL.Type[], args: unknown[]) => (sender: Principal) =>
+        (kind === 'update' ? pic.updateCall : pic.queryCall).call(pic, {
+          canisterId: auctionPrincipal,
+          method,
+          arg: IDL.encode(types, args),
+          sender,
+        });
+    const selectionType = () =>
+      (A_IDL({ IDL })._fields.find(([name]) => name === 'auction_query')![1] as IDL.FuncClass).argTypes[1];
+    const adminCalls: [string, (sender: Principal) => Promise<unknown>][] = [
+      ['registerAsset', s => call('update', 'registerAsset', [IDL.Principal, IDL.Nat], [ledger1Principal, 1_000n])(s)],
+      ['wipeOrders', s => call('update', 'wipeOrders', [], [])(s)],
+      [
+        'user_auction_query',
+        s =>
+          call(
+            'query',
+            'user_auction_query',
+            [IDL.Principal, IDL.Vec(IDL.Principal), selectionType()],
+            [user.getPrincipal(), [], auctionQueryEmpty],
+          )(s),
+      ],
+      ['queryOrderBook', s => call('query', 'queryOrderBook', [IDL.Principal], [ledger1Principal])(s)],
+      ['setConsolidationTimerEnabled', s => call('update', 'setConsolidationTimerEnabled', [IDL.Bool], [false])(s)],
+      ['restartAuctionTimer', s => call('update', 'restartAuctionTimer', [], [])(s)],
+      ['addAdmin', s => call('update', 'addAdmin', [IDL.Principal], [user.getPrincipal()])(s)],
+      ['removeAdmin', s => call('update', 'removeAdmin', [IDL.Principal], [admin.getPrincipal()])(s)],
+    ];
+
+    test.each(adminCalls)('should refuse %s from a user who is not an admin', async (_, adminCall) => {
+      await prepareDeposit(user);
+      await auction.placeBids([[ledger1Principal, { delayed: null }, 100n, 1_000]], []);
+      for (const caller of [user.getPrincipal(), Principal.anonymous()]) {
+        await expect(adminCall(caller)).rejects.toThrow(/No Access for this principal/);
+      }
+      expect(await auction.listAdmins()).toEqual([admin.getPrincipal()]);
+      expect(await auction.icrc84_supported_tokens()).toHaveLength(3);
+      auction.setIdentity(user);
+      expect((await auction.auction_query([], { ...auctionQueryEmpty, bids: [true] })).bids).toHaveLength(1);
+
+      // the admin gets past the access check (removing themselves is refused later)
+      await adminCall(admin.getPrincipal()).catch(e => expect(e.message).toMatch(/Cannot remove yourself/));
+    });
+
+    test('should let admins add and remove admins', async () => {
+      const second = createIdentity('second admin');
+      auction.setIdentity(admin);
+      await auction.addAdmin(second.getPrincipal());
+      expect(sortByPrincipal((await auction.listAdmins()).map(p => [p, null]))).toEqual(
+        sortByPrincipal([admin.getPrincipal(), second.getPrincipal()].map(p => [p, null])),
+      );
+
+      auction.setIdentity(second);
+      await expect(auction.removeAdmin(second.getPrincipal())).rejects.toThrow(/Cannot remove yourself from admins/);
+      await auction.removeAdmin(admin.getPrincipal());
+      expect(await auction.listAdmins()).toEqual([second.getPrincipal()]);
+
+      const restart = call('update', 'restartAuctionTimer', [], []);
+      await expect(restart(admin.getPrincipal())).rejects.toThrow(/No Access for this principal/);
+      await restart(second.getPrincipal());
+    });
+
+    test('should make the anonymous principal the admin when installed without one', async () => {
+      const fresh = await pic.setupCanister({
+        wasm: resolve(__dirname, '../.mops/.build/icrc1_auction_development.wasm'),
+        arg: IDL.encode(aInit({ IDL }), [[quoteLedgerPrincipal], [], []]),
+        sender: controller.getPrincipal(),
+        idlFactory: A_IDL,
+      });
+      const freshAuction = fresh.actor as Actor<AService>;
+      expect(await freshAuction.listAdmins()).toEqual([Principal.anonymous()]);
+      freshAuction.setPrincipal(Principal.anonymous());
+      await freshAuction.addAdmin(admin.getPrincipal());
+      freshAuction.setIdentity(admin);
+      await freshAuction.removeAdmin(Principal.anonymous());
+      expect(await freshAuction.listAdmins()).toEqual([admin.getPrincipal()]);
+    });
+  });
+
   describe('timer', () => {
     // Regression test: the next session time was only set after a session had run, so for up to 30 minutes after
     // every install or upgrade it was 0, and dark order books got encrypted for the timelock identity "0".
