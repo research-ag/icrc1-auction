@@ -227,6 +227,49 @@ describe('ICRC1 Auction', () => {
       expect(ledgers[1].toText()).toBe(ledger1Principal.toText());
     });
 
+    // Regression test: the asset id was taken before the ledger calls, so two registrations at the same time both
+    // returned the same id and registered the metrics of the same asset twice
+    test('should return the right ids for registrations at the same time', async () => {
+      const ledgers = await Promise.all(
+        ['MCK_A', 'MCK_B'].map(symbol =>
+          pic
+            .setupCanister({
+              wasm: resolve(__dirname, '../.mops/.build/icrc1_ledger_mock.wasm'),
+              arg: IDL.encode(lInit({ IDL }), [[symbol], []]),
+              sender: controller.getPrincipal(),
+              idlFactory: L_IDL,
+            })
+            .then(f => f.canisterId),
+        ),
+      );
+      const registerAsset = A_IDL({ IDL })._fields.find(([name]) => name === 'registerAsset')![1] as IDL.FuncClass;
+      const calls = await Promise.all(
+        ledgers.map(ledger =>
+          pic.submitCall({
+            canisterId: auctionPrincipal,
+            method: 'registerAsset',
+            arg: IDL.encode(registerAsset.argTypes, [ledger, 1_000n]),
+            sender: admin.getPrincipal(),
+          }),
+        ),
+      );
+      const ids = [];
+      for (const call of calls) {
+        ids.push((IDL.decode(registerAsset.retTypes, await pic.awaitCall(call))[0] as any).Ok);
+      }
+      expect([...ids].sort()).toEqual([3n, 4n]);
+      const tokens = await auction.icrc84_supported_tokens();
+      ledgers.forEach((ledger, i) => expect(tokens[Number(ids[i])]).toEqual(ledger));
+      const metrics = await auction
+        .http_request({ method: 'GET', url: '/metrics?', body: new Uint8Array(), headers: [] })
+        .then(r => new TextDecoder().decode(r.body as Uint8Array));
+      for (const symbol of ['MCK_A', 'MCK_B']) {
+        expect(
+          metrics.match(new RegExp(`^bids_count\\{[^}]*asset_id="${symbol}",order_book="delayed"\\}`, 'gm')),
+        ).toHaveLength(1);
+      }
+    });
+
     test('should upgrade canister without arguments', async () => {
       await pic.upgradeCanister({
         canisterId: auctionPrincipal,

@@ -259,14 +259,15 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
   transient var nextSessionTimestamp = 0;
 
   private func registerAsset_(ledgerPrincipal : Principal, minAskVolume : Nat) : async* R.Result<Nat, RegisterAssetError> {
-    let id = assets.size();
-    assert id == auction.assets.nAssets();
-    if (id == 0) {
-      let quoteLedgerPrincipal = U.requireMsg(quoteLedger_, "Quote ledger principal not provided");
-      if (ledgerPrincipal != quoteLedgerPrincipal) {
-        Prim.trap("Cannot register another token before registering quote");
+    let assertQuoteFirst = func() {
+      if (assets.size() == 0) {
+        let quoteLedgerPrincipal = U.requireMsg(quoteLedger_, "Quote ledger principal not provided");
+        if (ledgerPrincipal != quoteLedgerPrincipal) {
+          Prim.trap("Cannot register another token before registering quote");
+        };
       };
     };
+    assertQuoteFirst();
     let canister = actor (Principal.toText(ledgerPrincipal)) : (actor { icrc1_decimals : () -> async Nat8; icrc1_symbol : () -> async Text; icrc1_fee : () -> async Nat });
     let decimalsCall = canister.icrc1_decimals();
     let symbolCall = canister.icrc1_symbol();
@@ -275,9 +276,13 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     let symbol = await symbolCall;
     let fee = await feeCall;
 
+    // other registrations may have finished while waiting for the ledger
+    assertQuoteFirst();
     if (assets.any<AssetInfo>(func(a) = Principal.equal(ledgerPrincipal, a.ledgerPrincipal))) {
       return #err(#AlreadyRegistered);
     };
+    let id = assets.size();
+    assert id == auction.assets.nAssets();
     assets.add({
       ledgerPrincipal;
       minAskVolume;
