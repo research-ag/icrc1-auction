@@ -964,6 +964,18 @@ describe('ICRC1 Auction', () => {
         [quoteLedgerPrincipal, { available: 1_000_000n, locked: 0n, total: 1_000_000n }],
       ]);
     });
+
+    test('should settle 100 full dark order books', async () => {
+      const book = plainDarkOrderBook(Array.from({ length: 100 }, (_, i) => `bid:100:${50 + (i % 50)}`).join(';'));
+      for (let i = 0; i < 100; i++) {
+        await prepareDeposit(createIdentity('dark' + i), quoteLedgerPrincipal, 3_000_000);
+        await auction.manageDarkOrderBooks([[ledger1Principal, [book]]], []);
+      }
+      await startNewAuctionSession();
+      expect(
+        (await auction.auction_query([], { ...auctionQueryEmpty, dark_order_books: [true] })).dark_order_books,
+      ).toHaveLength(0);
+    }, 300_000);
   });
 
   describe('credit', () => {

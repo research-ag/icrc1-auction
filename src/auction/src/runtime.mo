@@ -479,8 +479,8 @@ module {
         };
         return (null, null);
       };
-      var asksQueue : PureList.List<T.Order> = null;
-      var bidsQueue : PureList.List<T.Order> = null;
+      let darkAsks = List.empty<T.Order>();
+      let darkBids = List.empty<T.Order>();
       label l for ((userPrincipal, decryptedFrom, orders) in decryptedOrderBooks.values()) {
         // the book could be cancelled or replaced while it was being decrypted. Only the book that was decrypted is processed,
         // a cancelled one is already unlocked and a replacement stays for the next session
@@ -535,20 +535,18 @@ module {
           };
           if (not lockSuccess) continue il;
           switch (kind) {
-            case (#ask) {
-              let (queueUpd, _) = asksQueue.insert(order, func(a, b) = Float.compare(b.price, a.price));
-              asksQueue := queueUpd;
-            };
-            case (#bid) {
-              let (queueUpd, _) = bidsQueue.insert(order, func(a, b) = Float.compare(a.price, b.price));
-              bidsQueue := queueUpd;
-            };
+            case (#ask) darkAsks.add(order);
+            case (#bid) darkBids.add(order);
           };
         };
         ignore user.putDarkOrderBook(assetId, null);
       };
       asset.darkOrderBooks.decrypted := null;
-      (asksQueue, bidsQueue);
+      // best price first; the sort is stable, so orders with the same price keep their order
+      (
+        Array.sort<T.Order>(darkAsks.toArray(), func(a, b) = Float.compare(a.price, b.price)) |> PureList.fromArray(_),
+        Array.sort<T.Order>(darkBids.toArray(), func(a, b) = Float.compare(b.price, a.price)) |> PureList.fromArray(_),
+      );
     };
 
   };
