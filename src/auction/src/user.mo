@@ -1,7 +1,9 @@
+import Float "mo:core/Float";
 import Iter "mo:core/Iter";
 import List "mo:core/List";
 import Map "mo:core/Map";
 import Nat "mo:core/Nat";
+import Order "mo:core/Order";
 import Prim "mo:prim";
 import Principal "mo:core/Principal";
 import PureList "mo:core/pure/List";
@@ -15,8 +17,8 @@ module {
   public type User = T.User;
 
   public func new() : User = {
-    asks = { var map = Map.empty() };
-    bids = { var map = Map.empty() };
+    asks = { var map = Map.empty(); var byPrice = Map.empty() };
+    bids = { var map = Map.empty(); var byPrice = Map.empty() };
     var darkOrderBooks = Map.empty();
     var credits = Map.empty();
     var accountRevision = 0;
@@ -37,12 +39,45 @@ module {
     getOrderBook(self, kind).map.get(orderId);
   };
 
+  func compareAssetPrice(a : (T.AssetId, Float), b : (T.AssetId, Float)) : Order.Order = switch (Nat.compare(a.0, b.0)) {
+    case (#equal) Float.compare(a.1, b.1);
+    case (o) o;
+  };
+
   public func putOrder(self : T.User, kind : { #ask; #bid }, orderId : T.OrderId, order : T.Order) {
-    getOrderBook(self, kind).map.add(orderId, order);
+    let book = getOrderBook(self, kind);
+    book.map.add(orderId, order);
+    book.byPrice.add(compareAssetPrice, (order.assetId, order.price), orderId);
   };
 
   public func deleteOrder(self : T.User, kind : { #ask; #bid }, orderId : T.OrderId) : ?T.Order {
-    getOrderBook(self, kind).map.take(orderId);
+    let book = getOrderBook(self, kind);
+    let ?order = book.map.take(orderId) else return null;
+    let key = (order.assetId, order.price);
+    // a new order at the same price may already have taken the entry
+    if (book.byPrice.get(compareAssetPrice, key) == ?orderId) book.byPrice.remove(compareAssetPrice, key);
+    ?order;
+  };
+
+  // the user's order of the asset at this price
+  public func findOrderAt(self : T.User, kind : { #ask; #bid }, assetId : T.AssetId, price : Float) : ?T.OrderId {
+    getOrderBook(self, kind).byPrice.get(compareAssetPrice, (assetId, price));
+  };
+
+  // the user's orders of the asset by price, lowest or highest price first
+  public func ordersByPrice(self : T.User, kind : { #ask; #bid }, assetId : T.AssetId, direction : { #asc; #desc }) : Iter.Iter<(Float, T.OrderId)> {
+    let book = getOrderBook(self, kind);
+    let iter = switch (direction) {
+      case (#asc) book.byPrice.entriesFrom(compareAssetPrice, (assetId, -1.0 / 0.0));
+      case (#desc) book.byPrice.reverseEntriesFrom(compareAssetPrice, (assetId, 1.0 / 0.0));
+    };
+    object {
+      public func next() : ?(Float, T.OrderId) {
+        let ?((a, price), orderId) = iter.next() else return null;
+        if (a != assetId) return null;
+        ?(price, orderId);
+      };
+    };
   };
 
   public func findDarkOrderBook(self : T.User, asset : T.AssetId) : ?T.EncryptedOrderBook {

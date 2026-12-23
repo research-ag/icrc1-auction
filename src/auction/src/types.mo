@@ -63,6 +63,8 @@ module {
 
   public type UserOrderBook = {
     var map : Map.Map<OrderId, Order>;
+    // the same orders by asset and price, for the conflict checks of new orders
+    var byPrice : Map.Map<(AssetId, Float), OrderId>;
   };
 
   public type Asset = {

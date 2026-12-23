@@ -309,40 +309,38 @@ module {
         };
         newBalances.add(srcAssetId, (balance - chargeAmount) : Nat);
 
-        // build list of placed orders + orders to be placed during this call
-        func buildOrdersList(user : T.User, kind : { #ask; #bid }, delta : OrdersDelta) : Iter.Iter<(?T.OrderId, T.Order)> = user.getOrderBook(kind).map
-        |> _.entries()
-        |> Iter.map<(T.OrderId, T.Order), (?T.OrderId, T.Order)>(_, func(oid, o) = (?oid, o))
-        |> Iter.concat<(?T.OrderId, T.Order)>(_, PureList.values(delta.placed));
-
-        // validate conflicting orders
-        for ((orderId, order) in buildOrdersList(user, ordersService.kind, ordersDelta)) {
-          if (
-            order.assetId == assetId and price == order.price and (
-              switch (orderId) {
-                case (?oid) not ordersDelta.isOrderCancelled(assetId, oid);
-                case (null) true;
-              }
-            )
-          ) {
-            return #err(#placement({ index = i; error = #ConflictingOrder(ordersService.kind, orderId) }));
+        // validate conflicting orders: the user's orders that stay (looked up in the user's price index) and the orders
+        // placed earlier in this call. Same side: the same price
+        switch (user.findOrderAt(ordersService.kind, assetId, price)) {
+          case (?oid) if (not ordersDelta.isOrderCancelled(assetId, oid)) {
+            return #err(#placement({ index = i; error = #ConflictingOrder(ordersService.kind, ?oid) }));
+          };
+          case (null) {};
+        };
+        for ((_, o) in PureList.values(ordersDelta.placed)) {
+          if (o.assetId == assetId and o.price == price) {
+            return #err(#placement({ index = i; error = #ConflictingOrder(ordersService.kind, null) }));
           };
         };
-
-        let oppositeOrderManager = switch (ordersService.kind) {
-          case (#ask) { bids };
-          case (#bid) { asks };
+        // opposite side: an ask conflicts with bids at the same or a higher price, a bid with asks at the same or a lower
+        // price. Walk the user's opposite orders from the conflicting end
+        let oppositeKind = switch (ordersService.kind) {
+          case (#ask) #bid;
+          case (#bid) #ask;
         };
-        for ((oppOrderId, oppOrder) in buildOrdersList(user, oppositeOrderManager.kind, oppositeOrdersDelta)) {
-          if (
-            oppOrder.assetId == assetId and ordersService.isOppositeOrderConflicts(price, oppOrder.price) and (
-              switch (oppOrderId) {
-                case (?oid) not oppositeOrdersDelta.isOrderCancelled(assetId, oid);
-                case (null) true;
-              }
-            )
-          ) {
-            return #err(#placement({ index = i; error = #ConflictingOrder(oppositeOrderManager.kind, oppOrderId) }));
+        let conflictingEnd = switch (ordersService.kind) {
+          case (#ask) #desc;
+          case (#bid) #asc;
+        };
+        label opposite for ((oppPrice, oppOrderId) in user.ordersByPrice(oppositeKind, assetId, conflictingEnd)) {
+          if (not ordersService.isOppositeOrderConflicts(price, oppPrice)) break opposite;
+          if (not oppositeOrdersDelta.isOrderCancelled(assetId, oppOrderId)) {
+            return #err(#placement({ index = i; error = #ConflictingOrder(oppositeKind, ?oppOrderId) }));
+          };
+        };
+        for ((_, o) in PureList.values(oppositeOrdersDelta.placed)) {
+          if (o.assetId == assetId and ordersService.isOppositeOrderConflicts(price, o.price)) {
+            return #err(#placement({ index = i; error = #ConflictingOrder(oppositeKind, null) }));
           };
         };
 
