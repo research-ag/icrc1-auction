@@ -590,6 +590,10 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
 
   transient let btcHandler : BtcHandler.BtcHandler = BtcHandler.BtcHandler(Principal.fromActor(self), CKBTC_LEDGER_PRINCIPAL, CKBTC_MINTER);
 
+  // BTC withdrawals the minter may still cancel, by block index. The minter returns the funds of a cancelled withdrawal
+  // to the auction's main account, so the user is credited when the minter reports the reimbursement
+  let pendingBtcWithdrawals = Map.empty<Nat64, Principal>();
+
   public shared query ({ caller }) func btc_depositAddress(p : ?Principal) : async Text {
     let ?_ = getAssetId(CKBTC_LEDGER_PRINCIPAL) else throw Error.reject("BTC is not supported");
     btcHandler.calculateDepositAddress(Option.get(p, caller));
@@ -636,6 +640,7 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       };
       case (#Ok { block_index }) {
         doneCallback();
+        Map.add(pendingBtcWithdrawals, Nat64.compare, block_index, caller);
         ignore auction.appendLoyaltyPoints(caller, #wallet);
         #Ok({ block_index });
       };
@@ -1342,6 +1347,33 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
   if (consolidationTimerEnabled) {
     consolidationSchedule.start<system>();
   };
+
+  // checks the oldest pending BTC withdrawals: credits reimbursed ones, forgets finished ones
+  private func checkBtcWithdrawals() : async* () {
+    let ?ckbtcAssetId = getAssetId(CKBTC_LEDGER_PRINCIPAL) else return;
+    let batch = Map.entries(pendingBtcWithdrawals) |> Iter.take(_, 50) |> Iter.toArray(_);
+    label l for ((blockIndex, user) in batch.values()) {
+      let status = try {
+        await* btcHandler.getWithdrawalStatus({ block_index = blockIndex });
+      } catch (_) {
+        continue l;
+      };
+      switch (status) {
+        case (#Reimbursed { account; amount }) {
+          if (not Principal.equal(account.owner, Principal.fromActor(self)) or account.subaccount != null) continue l;
+          // remove before crediting, so that a withdrawal is credited only once
+          if (Map.take(pendingBtcWithdrawals, Nat64.compare, blockIndex) != null) {
+            ignore auction.appendCredit(user, ckbtcAssetId, Nat64.toNat(amount));
+          };
+        };
+        case (#Confirmed _ or #AmountTooLow) Map.remove(pendingBtcWithdrawals, Nat64.compare, blockIndex);
+        case (_) {};
+      };
+    };
+  };
+
+  transient let btcWithdrawalsSchedule = Scheduler.Scheduler(600, 0, func(_ : Nat) : async* () = await* checkBtcWithdrawals());
+  btcWithdrawalsSchedule.start<system>();
 
   public shared ({ caller }) func setConsolidationTimerEnabled(enabled : Bool) : async () {
     await* assertAdminAccess(caller);

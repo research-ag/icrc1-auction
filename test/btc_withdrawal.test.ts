@@ -20,7 +20,7 @@ import {
 } from '../frontend/src/bindings/declarations/icrc1_auction.did.js';
 
 // BTC withdrawals with the DFINITY ICRC-1 ledger at the mainnet id of the ckBTC ledger,
-// and a ckBTC minter mock (test/mocks/ckbtc_minter_mock.mo) that mints on update_balance and refuses every withdrawal.
+// and a ckBTC minter mock (test/mocks/ckbtc_minter_mock.mo).
 
 const CKBTC_LEDGER = Principal.fromText('mxzaz-hqaaa-aaaar-qaada-cai');
 const CKBTC_MINTER = Principal.fromText('mqygn-kiaaa-aaaar-qaadq-cai');
@@ -154,5 +154,31 @@ describe('BTC withdrawals', () => {
     const before = await credit();
     expect(await auction.btc_notify()).toHaveProperty('Ok');
     expect(await credit()).toEqual(before + 500_000n - FEE);
+  });
+
+  const runTimers = async (rounds: number) => {
+    for (let round = 0; round < rounds; round++) {
+      await pic.advanceTime(10 * 60_000);
+      for (let i = 0; i < 20; i++) await pic.tick();
+    }
+  };
+
+  test('should credit a cancelled withdrawal once the minter reimbursed it', async () => {
+    const before = await credit();
+    expect(await auction.btc_withdraw({ to: 'bc1-tainted', amount: 100_000n })).toHaveProperty('Ok');
+    expect(await credit()).toEqual(before - 100_000n);
+
+    await runTimers(3);
+
+    // the minter returned what it took from the approval: the amount minus the approval and transfer fees
+    expect(await credit()).toEqual(before - 2n * FEE);
+    expect(await credit()).toBeLessThanOrEqual(await held());
+  });
+
+  test('should not credit a confirmed withdrawal', async () => {
+    const before = await credit();
+    expect(await auction.btc_withdraw({ to: 'bc1-confirmed', amount: 100_000n })).toHaveProperty('Ok');
+    await runTimers(3);
+    expect(await credit()).toEqual(before - 100_000n);
   });
 });
