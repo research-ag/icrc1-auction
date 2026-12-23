@@ -257,4 +257,28 @@ describe('Allowance deposits with the ICRC-1 ledger', () => {
     expect(res).toHaveProperty('Ok');
     expect(await credit()).toEqual(shortfall);
   }, 120_000);
+
+  test('should record token handler events in the journal', async () => {
+    await ledger.icrc1_transfer({
+      to: { owner: auctionPrincipal, subaccount: await auction.principalToSubaccount(user.getPrincipal()) },
+      amount: 1_000_000n,
+      fee: [],
+      memo: [],
+      from_subaccount: [],
+      created_at_time: [],
+    });
+    expect(await auction.icrc84_notify({ token: ledgerPrincipal })).toHaveProperty('Ok');
+    // queryTokenHandlerJournal is not in the candid file: call it directly and skip the event contents
+    const readJournal = async (ledgerId: Principal, limit: bigint) => {
+      const types = [IDL.Principal, IDL.Nat, IDL.Nat];
+      const res = await pic.queryCall({
+        canisterId: auctionPrincipal,
+        method: 'queryTokenHandlerJournal',
+        arg: IDL.encode(types, [ledgerId, limit, 0n]),
+      });
+      return IDL.decode([IDL.Vec(IDL.Tuple(IDL.Principal, IDL.Reserved))], res)[0] as unknown[];
+    };
+    expect((await readJournal(ledgerPrincipal, 100n)).length).toBeGreaterThan(0);
+    expect(await readJournal(auctionPrincipal, 100n)).toEqual([]);
+  });
 });

@@ -35,6 +35,7 @@ import C "./auction/src/constants";
 import UsersStorage "./auction/src/users_storage";
 import E "./auction/src/encryption";
 import ICRC84Auction "./icrc84_auction";
+import Journal "./token_handler_journal";
 
 import AdminsMixin "./mixins/admins_mixin";
 import BtcHandler "./btc_handler";
@@ -227,11 +228,12 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     TokenHandlerContext.new(
       assets.at(assetId).handler,
       TokenHandler.buildLedgerApi(ledgerPrincipal),
-      func(p : Principal, logEvent : TokenHandler.LogEvent) = tokenHandlersJournal.add((ledgerPrincipal, p, logEvent)),
+      func(p : Principal, logEvent : TokenHandler.LogEvent) = Journal.add(tokenHandlersJournal, (ledgerPrincipal, p, logEvent)),
     );
   };
 
-  let tokenHandlersJournal : List.List<(ledger : Principal, p : Principal, logEvent : TokenHandler.LogEvent)> = List.empty();
+  // the latest 100_000 token handler events of all ledgers
+  let tokenHandlersJournal : Journal.Journal<TokenHandler.LogEvent> = Journal.new(100_000);
   var consolidationTimerEnabled : Bool = true;
   let assets : List.List<AssetInfo> = List.empty();
   let auction : Auction.Auction = Auction.new(
@@ -1186,10 +1188,7 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
   };
 
   public query func queryTokenHandlerJournal(ledger : Principal, limit : Nat, skip : Nat) : async [(Principal, TokenHandler.LogEvent)] {
-    tokenHandlersJournal.values()
-    |> Iter.filter<(Principal, Principal, TokenHandler.LogEvent)>(_, func(l, _, _) = Principal.equal(l, ledger))
-    |> Iter.map<(Principal, Principal, TokenHandler.LogEvent), (Principal, TokenHandler.LogEvent)>(_, func(_, p, e) = (p, e))
-    |> U.sliceIter(_, limit, skip);
+    Journal.read(tokenHandlersJournal, ledger, limit, skip);
   };
 
   public shared ({ caller }) func registerAsset(ledger : Principal, minAskVolume : Nat) : async UpperResult<Nat, RegisterAssetError> {
