@@ -24,6 +24,7 @@ import PT "mo:promtracker";
 import { Counter; Gauge } "mo:promtracker";
 import PtHttp "mo:promtracker/mixins/http";
 import TokenHandler "mo:token-handler";
+import TokenHandlerContext "mo:token-handler/TokenHandlerContext";
 import Scheduler "mo:motoko-scheduler";
 import { scaleFloat } "mo:safe-financial-math";
 
@@ -221,13 +222,13 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
   };
 
   func getTokenHandlerContext(ledgerPrincipal : Principal) : TokenHandler.TokenHandlerContext {
-    {
-      api = TokenHandler.buildLedgerApi(ledgerPrincipal);
-      ownPrincipal = Principal.fromActor(self);
-      assertInvariant = func() = true;
-      onFeeChanged = func(oldFee, newFee) {};
-      log = func(p : Principal, logEvent : TokenHandler.LogEvent) = tokenHandlersJournal.add((ledgerPrincipal, p, logEvent));
-    };
+    let ?assetId = getAssetId(ledgerPrincipal) else Prim.trap("Unknown token " # Principal.toText(ledgerPrincipal));
+    // the library context keeps the reserved fees right when the ledger fee changes, and checks the invariant
+    TokenHandlerContext.new(
+      assets.at(assetId).handler,
+      TokenHandler.buildLedgerApi(ledgerPrincipal),
+      func(p : Principal, logEvent : TokenHandler.LogEvent) = tokenHandlersJournal.add((ledgerPrincipal, p, logEvent)),
+    );
   };
 
   let tokenHandlersJournal : List.List<(ledger : Principal, p : Principal, logEvent : TokenHandler.LogEvent)> = List.empty();
@@ -264,11 +265,13 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
         Prim.trap("Cannot register another token before registering quote");
       };
     };
-    let canister = actor (Principal.toText(ledgerPrincipal)) : (actor { icrc1_decimals : () -> async Nat8; icrc1_symbol : () -> async Text });
+    let canister = actor (Principal.toText(ledgerPrincipal)) : (actor { icrc1_decimals : () -> async Nat8; icrc1_symbol : () -> async Text; icrc1_fee : () -> async Nat });
     let decimalsCall = canister.icrc1_decimals();
     let symbolCall = canister.icrc1_symbol();
+    let feeCall = canister.icrc1_fee();
     let decimals = Nat8.toNat(await decimalsCall);
     let symbol = await symbolCall;
+    let fee = await feeCall;
 
     if (assets.any<AssetInfo>(func(a) = Principal.equal(ledgerPrincipal, a.ledgerPrincipal))) {
       return #err(#AlreadyRegistered);
@@ -278,7 +281,7 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       minAskVolume;
       handler = TokenHandler.new({
         ownPrincipal = Principal.fromActor(self);
-        initialFee = 0;
+        initialFee = fee;
         triggerOnNotifications = true;
       });
       symbol;

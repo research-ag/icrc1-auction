@@ -121,16 +121,6 @@ describe('Allowance deposits with the ICRC-1 ledger', () => {
       await pic.tick();
     }
     auction.setIdentity(user);
-
-    // assets start with fee 0: let the auction learn the ledger fee from a BadFee reply
-    const res = await auction.icrc84_deposit({
-      token: ledgerPrincipal,
-      amount: 2n * FEE,
-      from: { owner: user.getPrincipal(), subaccount: [] },
-      expected_fee: [],
-    });
-    expect(res).toEqual({ Err: { BadFee: { expected_fee: FEE } } });
-    expect((await auction.icrc84_token_info(ledgerPrincipal)).deposit_fee).toEqual(FEE);
   });
 
   afterEach(async () => {
@@ -194,4 +184,77 @@ describe('Allowance deposits with the ICRC-1 ledger', () => {
     const held = (await balance(auctionPrincipal)) + (await balance(auctionPrincipal, [subaccount]));
     expect(held).toBeGreaterThanOrEqual(await credit());
   });
+
+  test('should know the ledger fee right after registering the asset', async () => {
+    expect((await auction.icrc84_token_info(ledgerPrincipal)).deposit_fee).toEqual(FEE);
+  });
+
+  test('should keep accepting deposits when the ledger fee changes', async () => {
+    const subaccount = (await auction.principalToSubaccount(user.getPrincipal()))[0]!;
+    const deposit = async (amount: bigint) => {
+      await ledger.icrc1_transfer({
+        to: { owner: auctionPrincipal, subaccount: [subaccount] },
+        amount,
+        fee: [],
+        memo: [],
+        from_subaccount: [],
+        created_at_time: [],
+      });
+      const res = await auction.icrc84_notify({ token: ledgerPrincipal });
+      // let the consolidation run
+      await pic.advanceTime(10 * 60_000);
+      for (let i = 0; i < 50; i++) await pic.tick();
+      return res;
+    };
+    expect(await deposit(1_000_000n)).toHaveProperty('Ok');
+
+    // the ledger raises its fee while the next deposit waits for consolidation
+    await ledger.icrc1_transfer({
+      to: { owner: auctionPrincipal, subaccount: [subaccount] },
+      amount: 500_000n,
+      fee: [],
+      memo: [],
+      from_subaccount: [],
+      created_at_time: [],
+    });
+    await pic.upgradeCanister({
+      canisterId: ledgerPrincipal,
+      wasm: resolve(__dirname, 'wasm/ic-icrc1-ledger.wasm.gz'),
+      arg: IDL.encode(lInit({ IDL }), [
+        {
+          Upgrade: [
+            {
+              change_archive_options: [],
+              token_symbol: [],
+              transfer_fee: [2n * FEE],
+              metadata: [],
+              change_fee_collector: [],
+              max_memo_length: [],
+              index_principal: [],
+              token_name: [],
+              feature_flags: [],
+            },
+          ],
+        },
+      ]),
+      sender: controller.getPrincipal(),
+    });
+    expect(await auction.icrc84_notify({ token: ledgerPrincipal })).toHaveProperty('Ok');
+    await pic.advanceTime(10 * 60_000);
+    for (let i = 0; i < 50; i++) await pic.tick();
+
+    // later deposits are still detected, and the credit can be withdrawn. The pending deposit was credited
+    // with the old fee and consolidated with the new one: token-handler books the difference to its handler pool
+    expect(await deposit(300_000n)).toHaveProperty('Ok');
+    const shortfall = FEE;
+    expect(await balance(auctionPrincipal)).toEqual((await credit()) - shortfall);
+    const res = await auction.icrc84_withdraw({
+      token: ledgerPrincipal,
+      to: { owner: user.getPrincipal(), subaccount: [] },
+      amount: (await credit()) - shortfall,
+      expected_fee: [],
+    });
+    expect(res).toHaveProperty('Ok');
+    expect(await credit()).toEqual(shortfall);
+  }, 120_000);
 });
