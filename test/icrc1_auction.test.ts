@@ -46,7 +46,8 @@ describe('ICRC1 Auction', () => {
     const expectedCounter = (await auction.nextSession().then(({ counter }) => counter)) + 1n;
     await pic.advanceTime(30 * 60_000);
     await pic.tick();
-    let retries = 20;
+    // a session with several chunks takes more ticks (1,000 full dark order books: 20)
+    let retries = 50;
     while ((await auction.nextSession().then(({ counter }) => counter)) < expectedCounter) {
       await pic.tick();
       retries--;
