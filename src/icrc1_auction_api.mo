@@ -515,6 +515,10 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
   public shared ({ caller }) func icrc84_deposit(args : ICRC84.DepositArgs) : async ICRC84.DepositResponse {
     depositCounter.add(1);
     let ?assetId = getAssetId(args.token) else throw Error.reject("Unknown token");
+    // the auction's own accounts are never a deposit source
+    if (Principal.equal(args.from.owner, Principal.fromActor(self))) {
+      return #Err(#TransferError({ message = "Unsupported source account" }));
+    };
     let assetInfo = assets.at(assetId);
     let res = await* TokenHandler.depositFromAllowance(assetInfo.handler, caller, args.from, args.amount, args.expected_fee, getTokenHandlerContext(args.token));
     switch (res) {

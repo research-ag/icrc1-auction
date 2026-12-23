@@ -22,3 +22,6 @@ target
 build/
 out/*
 !out/.gitkeep
+
+# downloaded test canisters
+test/wasm/
