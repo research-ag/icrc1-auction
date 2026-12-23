@@ -191,6 +191,14 @@ To check if the code is formatted properly without making changes, run:
 npm run format:check
 ```
 
+## Benchmarks
+
+Benchmarks are in `src/auction/bench`. Run one with `mops bench <name>`.
+
+CI runs `npm run bench:check`: every benchmark with a baseline in `.bench/` must not need more than 5% more instructions
+than its baseline. After an intended change, or a new moc or pocket-ic version, save a new baseline with
+`mops bench <name> --save` and commit it.
+
 ## Local setup
 
 It is assumed that you have:

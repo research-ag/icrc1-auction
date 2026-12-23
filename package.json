@@ -15,6 +15,7 @@
     "dev:crypto-test": "vite --config vite.crypto-test.config.ts --port 4001 --host",
     "format": "prettier --write '**/*.{mo,json,md,ts,tsx,js}'",
     "format:check": "prettier --check '**/*.{mo,json,md,ts,tsx,js}'",
+    "bench:check": "node scripts/check-bench.mjs",
     "pretest": "sh scripts/fetch-icrc1-ledger.sh",
     "test": "jest -c ./test/jest.config.ts"
   },

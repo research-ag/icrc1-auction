@@ -25,54 +25,56 @@ module {
     await crypto.decrypt_vetkey(identity);
   };
 
+  func parseOrder(order : Text) : ?T.DecryptedOrderData {
+    let words = Text.split(order, #char ':');
+
+    let kind = switch (words.next()) {
+      case (?"ask") #ask;
+      case (?"bid") #bid;
+      case (_) return null;
+    };
+
+    let ?volumeText = words.next() else return null;
+    if (volumeText.size() > C.MAX_DARK_ORDER_NUMBER_LENGTH) return null;
+    let ?volume = Nat.fromText(volumeText) else return null;
+
+    let ?priceText = words.next() else return null;
+    if (priceText.size() > C.MAX_DARK_ORDER_NUMBER_LENGTH) return null;
+    let priceFractionPartLength = switch (Text.split(priceText, #char '.') |> Iter.drop(_, 1) |> _.next()) {
+      case (?w) w.size();
+      case (null) 0;
+    };
+    let ?priceNat = Text.split(priceText, #char '.') |> Text.join(_, "") |> Nat.fromText(_) else return null;
+    let price = Int.toFloat(priceNat) * (10 ** Int.toFloat(-priceFractionPartLength));
+
+    ?{
+      kind;
+      volume;
+      price;
+    };
+  };
+
+  // parses a decrypted dark order book: "kind:volume:price" orders separated by ";"
+  // returns null if the data is not a valid book or exceeds the limits
+  public func parseOrderBook(dataOpt : ?Blob) : ?[T.DecryptedOrderData] {
+    let ?data = dataOpt else return null;
+    let ?text = Text.decodeUtf8(data) else return null;
+    let orders = Text.split(text, #char ';') |> Iter.take(_, C.MAX_DARK_ORDERS_PER_BOOK + 1) |> Iter.toArray(_);
+    if (orders.size() > C.MAX_DARK_ORDERS_PER_BOOK) return null;
+    let ret = VarArray.repeat<T.DecryptedOrderData>({ kind = #ask; volume = 0; price = 0 }, orders.size());
+    for (i in orders.keys()) {
+      let ?decrypted = parseOrder(orders[i]) else return null;
+      ret[i] := decrypted;
+    };
+    ?VarArray.toArray<T.DecryptedOrderData>(ret);
+  };
+
   public func decryptOrderBooks(
     cryptoCanisterId : Principal,
     vetKey : Blob,
     encryptedOrderBooks : [T.EncryptedOrderBook],
   ) : async* [?[T.DecryptedOrderData]] {
     let crypto : Crypto = actor (Principal.toText(cryptoCanisterId));
-
-    func parseOrder(order : Text) : ?T.DecryptedOrderData {
-      let words = Text.split(order, #char ':');
-
-      let kind = switch (words.next()) {
-        case (?"ask") #ask;
-        case (?"bid") #bid;
-        case (_) return null;
-      };
-
-      let ?volumeText = words.next() else return null;
-      if (volumeText.size() > C.MAX_DARK_ORDER_NUMBER_LENGTH) return null;
-      let ?volume = Nat.fromText(volumeText) else return null;
-
-      let ?priceText = words.next() else return null;
-      if (priceText.size() > C.MAX_DARK_ORDER_NUMBER_LENGTH) return null;
-      let priceFractionPartLength = switch (Text.split(priceText, #char '.') |> Iter.drop(_, 1) |> _.next()) {
-        case (?w) w.size();
-        case (null) 0;
-      };
-      let ?priceNat = Text.split(priceText, #char '.') |> Text.join(_, "") |> Nat.fromText(_) else return null;
-      let price = Int.toFloat(priceNat) * (10 ** Int.toFloat(-priceFractionPartLength));
-
-      ?{
-        kind;
-        volume;
-        price;
-      };
-    };
-
-    func parseOrderBook(dataOpt : ?Blob) : ?[T.DecryptedOrderData] {
-      let ?data = dataOpt else return null;
-      let ?text = Text.decodeUtf8(data) else return null;
-      let orders = Text.split(text, #char ';') |> Iter.take(_, C.MAX_DARK_ORDERS_PER_BOOK + 1) |> Iter.toArray(_);
-      if (orders.size() > C.MAX_DARK_ORDERS_PER_BOOK) return null;
-      let ret = VarArray.repeat<T.DecryptedOrderData>({ kind = #ask; volume = 0; price = 0 }, orders.size());
-      for (i in orders.keys()) {
-        let ?decrypted = parseOrder(orders[i]) else return null;
-        ret[i] := decrypted;
-      };
-      ?VarArray.toArray<T.DecryptedOrderData>(ret);
-    };
 
     let chunkSize = 10;
     let total = encryptedOrderBooks.size();
