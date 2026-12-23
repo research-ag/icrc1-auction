@@ -577,7 +577,7 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
         #Ok({ txid; amount });
       };
       case (#err err) {
-        rollbackCredit();
+        rollbackCredit(0);
         switch (err) {
           case (#BadFee x) #Err(#BadFee(x));
           case (#TooLowQuantity) #Err(#AmountBelowMinimum({}));
@@ -612,26 +612,26 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       case (#err _) return #Err(#InsufficientCredit({}));
       case (#ok(_, r, d)) (r, d);
     };
-    let withdrawalResult = try {
+    let (withdrawalResult, spentFee) = try {
       switch (
         await* btcHandler.withdraw(args.to, args.amount, TokenHandler.ledgerFee(handler))
       ) {
-        case (#Err(#BadFee(_))) {
+        case ((#Err(#BadFee(_)), _)) {
           // update fees in token handler and try again
           ignore await* TokenHandler.fetchFee(handler, getTokenHandlerContext(CKBTC_LEDGER_PRINCIPAL));
           await* btcHandler.withdraw(args.to, args.amount, TokenHandler.ledgerFee(handler));
         };
-        case (#Err(x)) #Err(x);
-        case (#Ok(x)) #Ok(x);
+        case (x) x;
       };
     } catch (err) {
       // a rejected call did not withdraw anything: return the credit before passing the error on
-      rollbackCredit();
+      rollbackCredit(0);
       throw err;
     };
     switch (withdrawalResult) {
       case (#Err err) {
-        rollbackCredit();
+        // the user pays the approval fee if the minter refused after the approval, not the pool
+        rollbackCredit(spentFee);
         #Err(err);
       };
       case (#Ok { block_index }) {
@@ -663,12 +663,12 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       await tcyclesLedger.withdraw({ to = args.to; amount; from_subaccount = null; created_at_time = null });
     } catch (err) {
       // a rejected call did not withdraw anything: return the credit before passing the error on
-      rollbackCredit();
+      rollbackCredit(0);
       throw err;
     };
     switch (withdrawalResult) {
       case (#Err err) {
-        rollbackCredit();
+        rollbackCredit(0);
         #Err(err);
       };
       case (#Ok txid) {

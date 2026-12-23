@@ -1,3 +1,4 @@
+import Error "mo:core/Error";
 import Int "mo:core/Int";
 import Nat "mo:core/Nat";
 import Nat64 "mo:core/Nat64";
@@ -177,12 +178,16 @@ module {
       #ok();
     };
 
-    public func withdraw(address : Text, amount : Nat, ledgerFee : Nat) : async* {
-      #Ok : { block_index : Nat64 };
-      #Err : ApproveError or RetrieveBtcWithApprovalError;
-    } {
+    // returns the result and the ledger fee spent on it: the approval fee is spent even if the minter refuses
+    public func withdraw(address : Text, amount : Nat, ledgerFee : Nat) : async* (
+      {
+        #Ok : { block_index : Nat64 };
+        #Err : ApproveError or RetrieveBtcWithApprovalError;
+      },
+      spentFee : Nat,
+    ) {
       if (amount < ledgerFee * 2) {
-        return #Err(#GenericError({ error_code = 0; error_message = "Amount is too low" }));
+        return (#Err(#GenericError({ error_code = 0; error_message = "Amount is too low" })), 0);
       };
       let allowanceAmount = Int.abs(amount - ledgerFee); // take allowance creation fee into account
       let approveRes = await ckbtcLedger.icrc2_approve({
@@ -196,13 +201,18 @@ module {
         memo = null;
       });
       switch (approveRes) {
-        case (#Err err) #Err(err);
+        case (#Err err) (#Err(err), 0);
         case (#Ok _) {
-          await ckbtcMinter.retrieve_btc_with_approval({
-            address;
-            amount = Nat.toNat64(allowanceAmount - ledgerFee);
-            from_subaccount = null;
-          });
+          let res = try {
+            await ckbtcMinter.retrieve_btc_with_approval({
+              address;
+              amount = Nat.toNat64(allowanceAmount - ledgerFee);
+              from_subaccount = null;
+            });
+          } catch (err) {
+            #Err(#TemporarilyUnavailable(Error.message(err)));
+          };
+          (res, ledgerFee);
         };
       };
     };

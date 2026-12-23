@@ -229,7 +229,8 @@ module {
     acc.appendCredit(amount);
   };
 
-  public func deductCredit(self : Auction, p : Principal, assetId : AssetId, amount : Nat, withdrawalMemo : ?Blob) : R.Result<(Nat, rollback : () -> (), doneCallback : () -> ()), { #NoCredit }> {
+  // rollback returns the credit of a failed withdrawal, except a fee that was already spent on it
+  public func deductCredit(self : Auction, p : Principal, assetId : AssetId, amount : Nat, withdrawalMemo : ?Blob) : R.Result<(Nat, rollback : (spentFee : Nat) -> (), doneCallback : () -> ()), { #NoCredit }> {
     let ?user = self.users.get(p) else return #err(#NoCredit);
     let ?creditAcc = user.getAccount(assetId) else return #err(#NoCredit);
     switch (creditAcc.deductCredit(amount)) {
@@ -239,7 +240,10 @@ module {
         #ok(
           balance,
           // look the account up again: another withdrawal may have deleted this one in the meantime
-          func() = ignore user.getOrCreateAccount(assetId).appendCredit(amount),
+          func(spentFee) {
+            ignore user.getOrCreateAccount(assetId).appendCredit(amount - spentFee : Nat);
+            if (spentFee > 0) user.depositHistory.add((Prim.time(), #withdrawal(withdrawalMemo), assetId, spentFee));
+          },
           func() = user.depositHistory.add((Prim.time(), #withdrawal(withdrawalMemo), assetId, amount)),
         );
       };
