@@ -235,19 +235,13 @@ module {
     switch (creditAcc.deductCredit(amount)) {
       case (true, balance) {
         user.accountRevision += 1;
-        if (balance == 0 and user.deleteAccountIfEmpty(assetId)) {
-          #ok(
-            0,
-            func() = ignore user.getOrCreateAccount(assetId).appendCredit(amount),
-            func() = user.depositHistory.add((Prim.time(), #withdrawal(withdrawalMemo), assetId, amount)),
-          );
-        } else {
-          #ok(
-            balance,
-            func() = ignore creditAcc.appendCredit(amount),
-            func() = user.depositHistory.add((Prim.time(), #withdrawal(withdrawalMemo), assetId, amount)),
-          );
-        };
+        if (balance == 0) ignore user.deleteAccountIfEmpty(assetId);
+        #ok(
+          balance,
+          // look the account up again: another withdrawal may have deleted this one in the meantime
+          func() = ignore user.getOrCreateAccount(assetId).appendCredit(amount),
+          func() = user.depositHistory.add((Prim.time(), #withdrawal(withdrawalMemo), assetId, amount)),
+        );
       };
       case (false, _) #err(#NoCredit);
     };
