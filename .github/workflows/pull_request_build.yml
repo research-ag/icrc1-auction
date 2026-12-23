@@ -78,10 +78,6 @@ jobs:
         run: |
           mops test
 
-      - name: Check benchmarks
-        run: |
-          npm run bench:check
-
       - name: Run crypto canister tests
         run: |
           cargo test -p crypto
@@ -89,6 +85,18 @@ jobs:
       - name: Run tests
         run: |
           npm run test
+
+      - name: Check benchmarks
+        run: |
+          npm run bench:check
+
+      - name: Upload benchmark results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bench-results
+          path: bench-results/
+          if-no-files-found: ignore
 
       - name: Stop local network
         run: icp network stop

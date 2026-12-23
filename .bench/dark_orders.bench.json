@@ -11,7 +11,7 @@
       {
         "rts_stable_memory_size": 0,
         "stable_memory_size": 0,
-        "instructions": 81492522,
+        "instructions": 94392522,
         "rts_memory_size": 7012352,
         "rts_total_allocation": 7037280,
         "rts_collector_instructions": 0,
@@ -26,7 +26,7 @@
       {
         "rts_stable_memory_size": 0,
         "stable_memory_size": 0,
-        "instructions": 814814328,
+        "instructions": 943754328,
         "rts_memory_size": 51183616,
         "rts_total_allocation": 70372800,
         "rts_collector_instructions": 0,
@@ -41,7 +41,7 @@
       {
         "rts_stable_memory_size": 0,
         "stable_memory_size": 0,
-        "instructions": 8145454645,
+        "instructions": 9434074645,
         "rts_memory_size": 0,
         "rts_total_allocation": 703728000,
         "rts_collector_instructions": 0,
@@ -56,7 +56,7 @@
       {
         "rts_stable_memory_size": 0,
         "stable_memory_size": 0,
-        "instructions": 13677842,
+        "instructions": 15237842,
         "rts_memory_size": 655360,
         "rts_total_allocation": 682928,
         "rts_collector_instructions": 0,
@@ -71,7 +71,7 @@
       {
         "rts_stable_memory_size": 0,
         "stable_memory_size": 0,
-        "instructions": 147060118,
+        "instructions": 161760118,
         "rts_memory_size": 6815744,
         "rts_total_allocation": 6789880,
         "rts_collector_instructions": 0,
@@ -86,7 +86,7 @@
       {
         "rts_stable_memory_size": 0,
         "stable_memory_size": 0,
-        "instructions": 1596892233,
+        "instructions": 1742272233,
         "rts_memory_size": 55377920,
         "rts_total_allocation": 67931840,
         "rts_collector_instructions": 0,

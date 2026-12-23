@@ -196,8 +196,9 @@ npm run format:check
 Benchmarks are in `src/auction/bench`. Run one with `mops bench <name>`.
 
 CI runs `npm run bench:check`: every benchmark with a baseline in `.bench/` must not need more than 5% more instructions
-than its baseline. After an intended change, or a new moc or pocket-ic version, save a new baseline with
-`mops bench <name> --save` and commit it.
+than its baseline. Instruction counts differ between platforms (macOS counts less than the Linux CI runner), so
+baselines come from CI: after an intended change, or a new moc or pocket-ic version, download the `bench-results`
+artifact of the CI run and commit its files to `.bench/`.
 
 ## Local setup
 
