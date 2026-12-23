@@ -61,45 +61,39 @@ module {
       };
     };
 
-    let decrypted = try {
-      let chunkSize = 10;
+    func parseOrderBook(dataOpt : ?Blob) : ?[T.DecryptedOrderData] {
+      let ?data = dataOpt else return null;
+      let ?text = Text.decodeUtf8(data) else return null;
+      let orders = Text.split(text, #char ';') |> Iter.take(_, C.MAX_DARK_ORDERS_PER_BOOK + 1) |> Iter.toArray(_);
+      if (orders.size() > C.MAX_DARK_ORDERS_PER_BOOK) return null;
+      let ret = VarArray.repeat<T.DecryptedOrderData>({ kind = #ask; volume = 0; price = 0 }, orders.size());
+      for (i in orders.keys()) {
+        let ?decrypted = parseOrder(orders[i]) else return null;
+        ret[i] := decrypted;
+      };
+      ?VarArray.toArray<T.DecryptedOrderData>(ret);
+    };
 
-      let total = encryptedOrderBooks.size();
-      let fullChunks = total / chunkSize;
-      let remainder = total % chunkSize;
-
-      var results = VarArray.tabulate<?Blob>(total, func(i) = null);
+    let chunkSize = 10;
+    let total = encryptedOrderBooks.size();
+    let results = VarArray.repeat<?[T.DecryptedOrderData]>(null, total);
+    try {
       var offset = 0;
       while (offset < total) {
         let len = Nat.min(chunkSize, total - offset);
         let chunk = Array.tabulate<Blob>(len, func(j) = encryptedOrderBooks[offset + j].1);
         let part = await crypto.decrypt_ciphertext(vetKey, chunk);
+        // parse each chunk right after its reply, so that parsing is spread over messages
         for (j in part.keys()) {
-          results[offset + j] := part[j];
+          if (j < len) results[offset + j] := parseOrderBook(part[j]);
         };
         offset += len;
       };
-      VarArray.toArray<?Blob>(results);
     } catch (err) {
       Prim.debugPrint("Error while calling crypto canister to decrypt data: " # Error.message(err));
-      return Array.tabulate<?[T.DecryptedOrderData]>(encryptedOrderBooks.size(), func(_) = null);
+      return Array.tabulate<?[T.DecryptedOrderData]>(total, func(_) = null);
     };
-
-    Array.map<?Blob, ?[T.DecryptedOrderData]>(
-      decrypted,
-      func(dataOpt) {
-        let ?data = dataOpt else return null;
-        let ?text = Text.decodeUtf8(data) else return null;
-        let orders = Text.split(text, #char ';') |> Iter.take(_, C.MAX_DARK_ORDERS_PER_BOOK + 1) |> Iter.toArray(_);
-        if (orders.size() > C.MAX_DARK_ORDERS_PER_BOOK) return null;
-        let ret = VarArray.repeat<T.DecryptedOrderData>({ kind = #ask; volume = 0; price = 0 }, orders.size());
-        for (i in orders.keys()) {
-          let ?decrypted = parseOrder(orders[i]) else return null;
-          ret[i] := decrypted;
-        };
-        ?VarArray.toArray<T.DecryptedOrderData>(ret);
-      },
-    );
+    VarArray.toArray<?[T.DecryptedOrderData]>(results);
   };
 
 };

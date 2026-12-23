@@ -965,9 +965,9 @@ describe('ICRC1 Auction', () => {
       ]);
     });
 
-    test('should settle 100 full dark order books', async () => {
+    test('should settle 1000 full dark order books', async () => {
       const book = plainDarkOrderBook(Array.from({ length: 100 }, (_, i) => `bid:100:${50 + (i % 50)}`).join(';'));
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 1000; i++) {
         await prepareDeposit(createIdentity('dark' + i), quoteLedgerPrincipal, 3_000_000);
         await auction.manageDarkOrderBooks([[ledger1Principal, [book]]], []);
       }

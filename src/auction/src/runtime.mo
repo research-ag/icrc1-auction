@@ -27,6 +27,17 @@ import T "./types";
 
 module {
 
+  // PureList.fromArray recurses once per element and overflows the stack on long arrays
+  func toPureList<X>(array : [X]) : PureList.List<X> {
+    var list : PureList.List<X> = null;
+    var i = array.size();
+    while (i > 0) {
+      i -= 1;
+      list := ?(array[i], list);
+    };
+    list;
+  };
+
   // instance of this class should be declared as transient. It does not contain any data that must be stored in stable data
   public class AuctionRuntime(
     auction : T.Auction,
@@ -544,8 +555,8 @@ module {
       asset.darkOrderBooks.decrypted := null;
       // best price first; the sort is stable, so orders with the same price keep their order
       (
-        Array.sort<T.Order>(darkAsks.toArray(), func(a, b) = Float.compare(a.price, b.price)) |> PureList.fromArray(_),
-        Array.sort<T.Order>(darkBids.toArray(), func(a, b) = Float.compare(b.price, a.price)) |> PureList.fromArray(_),
+        Array.sort<T.Order>(darkAsks.toArray(), func(a, b) = Float.compare(a.price, b.price)) |> toPureList(_),
+        Array.sort<T.Order>(darkBids.toArray(), func(a, b) = Float.compare(b.price, a.price)) |> toPureList(_),
       );
     };
 
