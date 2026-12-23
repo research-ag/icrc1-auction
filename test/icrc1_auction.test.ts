@@ -887,6 +887,83 @@ describe('ICRC1 Auction', () => {
       expect(state1.bids).toHaveLength(0);
       expect(state1.credits[0][1].locked).toEqual(0n);
     });
+
+    // the crypto mock does not encrypt, so the plain text is the dark order book
+    const plainDarkOrderBook = (text: string): [Uint8Array, Uint8Array] => {
+      const data = Uint8Array.from(Buffer.from(text, 'utf-8'));
+      return [data, data];
+    };
+
+    test('should not accept an oversized dark order book', async () => {
+      await prepareDeposit(user);
+      const big = new Uint8Array(16_385);
+      const small = new Uint8Array(100);
+      await expect(auction.manageDarkOrderBooks([[ledger1Principal, [[big, small]]]], [])).rejects.toThrow(/too large/);
+      await expect(auction.manageDarkOrderBooks([[ledger1Principal, [[small, big]]]], [])).rejects.toThrow(/too large/);
+      const state = await auction.auction_query([quoteLedgerPrincipal], {
+        ...auctionQueryEmpty,
+        dark_order_books: [true],
+        credits: [true],
+      });
+      expect(state.dark_order_books).toHaveLength(0);
+      expect(state.credits[0][1].locked).toEqual(0n);
+    });
+
+    test('should keep settling when dark orders have very long numbers', async () => {
+      const users = Array.from({ length: 30 }, (_, i) => createIdentity('dark' + i));
+      for (const u of users) {
+        await prepareDeposit(u, quoteLedgerPrincipal, 2_000_000);
+        await auction.manageDarkOrderBooks(
+          [[ledger1Principal, [plainDarkOrderBook('bid:10000:1' + '0'.repeat(16_000))]]],
+          [],
+        );
+      }
+      const seller = createIdentity('seller');
+      await prepareDeposit(seller, ledger1Principal, 10_000);
+      await auction.placeAsks([[ledger1Principal, { delayed: null }, 10_000n, 100.0]], []);
+      const buyer = createIdentity('buyer');
+      await prepareDeposit(buyer, quoteLedgerPrincipal, 1_000_000);
+      await auction.placeBids([[ledger1Principal, { delayed: null }, 10_000n, 100.0]], []);
+
+      await startNewAuctionSession();
+
+      // the regular orders are settled, the dark books are dropped and unlocked
+      expect(
+        (await auction.auction_query([ledger1Principal], { ...auctionQueryEmpty, credits: [true] })).credits,
+      ).toEqual([[ledger1Principal, { available: 10_000n, locked: 0n, total: 10_000n }]]);
+      auction.setIdentity(users[0]);
+      const state = await auction.auction_query([quoteLedgerPrincipal], {
+        ...auctionQueryEmpty,
+        dark_order_books: [true],
+        credits: [true],
+      });
+      expect(state.dark_order_books).toHaveLength(0);
+      expect(state.credits[0][1].locked).toEqual(0n);
+    }, 120_000);
+
+    test('should skip a dark order book with too many orders', async () => {
+      await prepareDeposit(user, quoteLedgerPrincipal, 1_000_000);
+      await auction.manageDarkOrderBooks(
+        [[ledger1Principal, [plainDarkOrderBook(Array(101).fill('bid:100:100').join(';'))]]],
+        [],
+      );
+      const seller = createIdentity('seller');
+      await prepareDeposit(seller, ledger1Principal, 10_000);
+      await auction.placeAsks([[ledger1Principal, { delayed: null }, 10_000n, 100.0]], []);
+
+      await startNewAuctionSession();
+
+      auction.setIdentity(user);
+      const state = await auction.auction_query([quoteLedgerPrincipal, ledger1Principal], {
+        ...auctionQueryEmpty,
+        dark_order_books: [true],
+        credits: [true],
+      });
+      expect(state.dark_order_books).toHaveLength(0);
+      expect(state.credits.filter(([, c]) => c.total > 0n)).toEqual([
+        [quoteLedgerPrincipal, { available: 1_000_000n, locked: 0n, total: 1_000_000n }],
+      ]);
+    });
   });
 
   describe('credit', () => {

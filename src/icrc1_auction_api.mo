@@ -30,6 +30,7 @@ import { scaleFloat } "mo:safe-financial-math";
 import AssetsStorage "./auction/src/assets_storage";
 import Auction "./auction/src";
 import AuctionRuntime "./auction/src/runtime";
+import C "./auction/src/constants";
 import UsersStorage "./auction/src/users_storage";
 import E "./auction/src/encryption";
 import ICRC84Auction "./icrc84_auction";
@@ -1007,6 +1008,12 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       let ?assetId = getAssetId(args[i].0) else return #Err(#UnknownAsset(args[i].0));
       // the quote token is never traded against itself, a dark order book for it would stay locked forever
       if (assetId == auction.quoteAssetId) return #Err(#UnknownAsset(args[i].0));
+      switch (args[i].1) {
+        case (?(own, ibe)) if (own.size() > C.MAX_DARK_ORDER_BOOK_SIZE or ibe.size() > C.MAX_DARK_ORDER_BOOK_SIZE) {
+          throw Error.reject("Dark order book is too large");
+        };
+        case (null) {};
+      };
       pureArgs[i] := (assetId, args[i].1);
     };
     auction.manageDarkOrderBooks(caller, VarArray.toArray(pureArgs), expectedAccountRevision, auctionRuntime) |> R.toUpper(_);

@@ -10,6 +10,7 @@ import Principal "mo:core/Principal";
 import Text "mo:core/Text";
 import VarArray "mo:core/VarArray";
 
+import C "./constants";
 import T "./types";
 
 module {
@@ -41,9 +42,11 @@ module {
       };
 
       let ?volumeText = words.next() else return null;
+      if (volumeText.size() > C.MAX_DARK_ORDER_NUMBER_LENGTH) return null;
       let ?volume = Nat.fromText(volumeText) else return null;
 
       let ?priceText = words.next() else return null;
+      if (priceText.size() > C.MAX_DARK_ORDER_NUMBER_LENGTH) return null;
       let priceFractionPartLength = switch (Text.split(priceText, #char '.') |> Iter.drop(_, 1) |> _.next()) {
         case (?w) w.size();
         case (null) 0;
@@ -87,7 +90,8 @@ module {
       func(dataOpt) {
         let ?data = dataOpt else return null;
         let ?text = Text.decodeUtf8(data) else return null;
-        let orders = Text.split(text, #char ';') |> Iter.toArray(_);
+        let orders = Text.split(text, #char ';') |> Iter.take(_, C.MAX_DARK_ORDERS_PER_BOOK + 1) |> Iter.toArray(_);
+        if (orders.size() > C.MAX_DARK_ORDERS_PER_BOOK) return null;
         let ret = VarArray.repeat<T.DecryptedOrderData>({ kind = #ask; volume = 0; price = 0 }, orders.size());
         for (i in orders.keys()) {
           let ?decrypted = parseOrder(orders[i]) else return null;
