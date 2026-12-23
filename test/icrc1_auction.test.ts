@@ -369,6 +369,28 @@ describe('ICRC1 Auction', () => {
       await startNewAuctionSession();
       expect(await auction.nextSession().then(({ counter }) => counter)).toBe(4n);
     });
+
+    // Regression test: with only the quote token registered, no asset was processed and every session trapped
+    test('should conduct sessions with only the quote token registered', async () => {
+      const fresh = await pic.setupCanister({
+        wasm: resolve(__dirname, '../.mops/.build/icrc1_auction_development.wasm'),
+        arg: IDL.encode(aInit({ IDL }), [[quoteLedgerPrincipal], [admin.getPrincipal()], []]),
+        sender: controller.getPrincipal(),
+        idlFactory: A_IDL,
+      });
+      const freshAuction = fresh.actor as Actor<AService>;
+      let attemptsLeft = 50;
+      while ((await freshAuction.icrc84_supported_tokens()).length === 0) {
+        if (--attemptsLeft === 0) throw new Error('Timed out waiting for quote token to be registered');
+        await pic.tick();
+      }
+      const counter = (await freshAuction.nextSession()).counter;
+      for (let session = 1n; session <= 2n; session++) {
+        await pic.advanceTime(30 * 60_000);
+        for (let i = 0; i < 20; i++) await pic.tick();
+        expect((await freshAuction.nextSession()).counter).toEqual(counter + session);
+      }
+    });
   });
 
   describe('deposit', () => {

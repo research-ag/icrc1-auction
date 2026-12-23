@@ -1252,10 +1252,11 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     };
     let newSwapRates : List.List<(Auction.AssetId, Float)> = List.empty();
     newSwapRates.add((auction.quoteAssetId, 1.0));
-    var nextAssetId = 0;
+    var nextAssetId = startIndex;
     label l for (assetId in Nat.range(startIndex, assets.size())) {
-      if (assetId == auction.quoteAssetId) continue l;
+      // also count the skipped quote asset, otherwise a chunk with only the quote asset never finishes
       nextAssetId := assetId + 1;
+      if (assetId == auction.quoteAssetId) continue l;
       if (auction.nDarkOrderBooks(assetId) > 0) {
         switch (cryptoCanisterId, vetKey) {
           case (?ccid, ?vk) {
