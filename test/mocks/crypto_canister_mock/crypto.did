@@ -3,4 +3,6 @@ service : (text) -> {
   decrypt_vetkey : (blob) -> (blob);
   encrypted_symmetric_key_for_user : (blob) -> (blob);
   get_ibe_public_key : () -> (blob);
+  noop : () -> ();
+  set_hold : (bool) -> ();
 }

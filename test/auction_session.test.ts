@@ -26,6 +26,7 @@ describe('auction sessions', () => {
 
   let auction: Actor<AService>;
   let auctionPrincipal: Principal;
+  let cryptoPrincipal: Principal;
   const ledgers: { id: Principal; actor: Actor<LService> }[] = [];
 
   const controller = createIdentity('controller');
@@ -65,6 +66,15 @@ describe('auction sessions', () => {
       .then(r => new TextDecoder().decode(r.body as Uint8Array));
     return metrics.match(new RegExp(`^${name}\\{[^}]*\\} (\\d+)`, 'm'))?.[1];
   };
+
+  // while held, the crypto canister doesn't answer decrypt_vetkey
+  const setHold = (hold: boolean) =>
+    pic.updateCall({
+      canisterId: cryptoPrincipal,
+      method: 'set_hold',
+      arg: IDL.encode([IDL.Bool], [hold]),
+      sender: controller.getPrincipal(),
+    });
 
   const runSession = async () => {
     const expected = (await sessionCounter()) + 1n;
@@ -133,6 +143,7 @@ describe('auction sessions', () => {
       sender: controller.getPrincipal(),
       idlFactory: C_IDL,
     });
+    cryptoPrincipal = c.canisterId;
 
     const a = await pic.setupCanister({
       wasm: resolve(__dirname, '../.mops/.build/icrc1_auction_development.wasm'),
@@ -190,20 +201,26 @@ describe('auction sessions', () => {
     await auction.manageDarkOrderBooks([[ledgers[2].id, [[book, book]]]], []);
     const session = await sessionCounter();
 
-    // start the session and stop ticking while the second chunk waits for the crypto canister
+    // start the session, the second chunk waits for the crypto canister until it is released
+    await setHold(true);
     await pic.advanceTime(30 * 60_000);
     let attemptsLeft = 50;
     while ((await tokenSession(ledgers[1].id)) === session) {
       if (--attemptsLeft === 0) throw new Error('First chunk did not finish');
       await pic.tick();
     }
-    expect(await sessionCounter()).toEqual(session);
 
     // the next session is due while the second chunk still waits
     await pic.advanceTime(30 * 60_000);
     for (let i = 0; i < 30; i++) await pic.tick();
+    expect(await sessionCounter()).toEqual(session);
+
+    await setHold(false);
+    for (let i = 0; i < 30; i++) await pic.tick();
 
     expect(await sessionCounter()).toEqual(session + 1n);
+    // the second base token was settled once, in this session
+    expect(await tokenSession(ledgers[2].id)).toEqual(session + 1n);
     expect(await settlements(ledgers[2].id, session)).toEqual(1);
 
     // later sessions run as usual
