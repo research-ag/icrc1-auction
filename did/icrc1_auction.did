@@ -211,7 +211,20 @@ type ImmediateOrderBookInfo = record {
   totalBidVolume : nat
 };
 
-service : (opt principal, opt principal) -> {
+type Request = record {
+  method : text;
+  url : text;
+  headers : vec record { text; text };
+  body : blob;
+};
+
+type Response = record {
+  status_code : nat16;
+  headers : vec record { text; text };
+  body : blob;
+};
+
+service : (opt principal, opt principal, opt principal) -> {
   // =========================================================== ICRC-84 API ===========================================================
   // helper function
   principalToSubaccount : (principal) -> (opt blob) query;
@@ -483,9 +496,17 @@ service : (opt principal, opt principal) -> {
       };
       // history of deposit events.
       // return values are: timestamp in nanoseconds; type; ICRC1 ledger principal; operation volume;
+      // withdrawal contains its destination, if known
       deposit_history : vec record {
         nat64;
-        variant { deposit; withdrawal };
+        variant {
+          deposit;
+          withdrawal : opt variant {
+            icrc1Address : record { principal; opt blob };
+            btcDirect : text;
+            cyclesDirect : principal;
+          };
+        };
         Token;
         nat
       };
@@ -596,5 +617,7 @@ service : (opt principal, opt principal) -> {
   removeAdmin : (principal) -> ();
 
   // register new base token
-  registerAsset : (principal, nat) -> (variant { Ok : nat; Err : variant { AlreadyRegistered } })
+  registerAsset : (principal, nat) -> (variant { Ok : nat; Err : variant { AlreadyRegistered } });
+
+  http_request : (Request) -> (Response) query;
 }

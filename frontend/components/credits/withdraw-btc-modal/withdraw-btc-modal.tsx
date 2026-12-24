@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { Controller, SubmitHandler, useForm, useFormState } from 'react-hook-form';
+import { Controller, Resolver, SubmitHandler, useForm, useFormState } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z as zod } from 'zod';
 import { Box, Button, FormControl, FormLabel, Input, Modal, ModalClose, ModalDialog, Typography } from '@mui/joy';
@@ -24,7 +24,9 @@ const schema = zod.object({
     .refine(value => !isNaN(Number(value))),
   to: zod
     .string()
-    .regex(/\b((bc|tb)(0([ac-hj-np-z02-9]{39}|[ac-hj-np-z02-9]{59})|1[ac-hj-np-z02-9]{8,87})|([13]|[mn2])[a-km-zA-HJ-NP-Z1-9]{25,39})\b/g),
+    .regex(
+      /\b((bc|tb)(0([ac-hj-np-z02-9]{39}|[ac-hj-np-z02-9]{59})|1[ac-hj-np-z02-9]{8,87})|([13]|[mn2])[a-km-zA-HJ-NP-Z1-9]{25,39})\b/g,
+    ),
 });
 
 const WithdrawBtcModal = ({ isOpen, onClose }: WithdrawBtcModalProps) => {
@@ -42,14 +44,14 @@ const WithdrawBtcModal = ({ isOpen, onClose }: WithdrawBtcModalProps) => {
     reset: resetForm,
   } = useForm<WithdrawBtcFormValues>({
     defaultValues,
-    resolver: zodResolver(schema),
+    // the schema validates the raw input strings, form values are typed by their meaning (pre-existing mismatch)
+    resolver: zodResolver(schema) as unknown as Resolver<WithdrawBtcFormValues>,
     mode: 'onChange',
   });
 
   const { isDirty, isValid } = useFormState({ control });
 
-  const { mutate: withdraw, error, isLoading, reset: resetApi } = useWithdrawBtc();
-
+  const { mutate: withdraw, error, isPending: isLoading, reset: resetApi } = useWithdrawBtc();
 
   const submit: SubmitHandler<WithdrawBtcFormValues> = data => {
     withdraw(
@@ -70,7 +72,7 @@ const WithdrawBtcModal = ({ isOpen, onClose }: WithdrawBtcModalProps) => {
   return (
     <Modal open={isOpen} onClose={onClose}>
       <ModalDialog sx={{ width: 'calc(100% - 50px)', maxWidth: '450px' }}>
-        <ModalClose/>
+        <ModalClose />
         <Typography level="h4">Withdraw BTC directly</Typography>
         <form onSubmit={handleSubmit(submit)} autoComplete="off">
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -111,7 +113,7 @@ const WithdrawBtcModal = ({ isOpen, onClose }: WithdrawBtcModalProps) => {
               )}
             />
           </Box>
-          {!!error && <ErrorAlert errorMessage={(error as Error).message}/>}
+          {!!error && <ErrorAlert errorMessage={(error as Error).message} />}
           <Button
             sx={{ marginTop: 2 }}
             variant="solid"

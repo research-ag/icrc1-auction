@@ -1,6 +1,6 @@
 use serde_bytes::ByteBuf;
 pub type VetKeyPublicKey = ByteBuf;
-use ic_cdk::management_canister::{VetKDCurve, VetKDDeriveKeyArgs, VetKDKeyId, VetKDPublicKeyArgs};
+use ic_cdk_management_canister::{VetKDCurve, VetKDDeriveKeyArgs, VetKDKeyId, VetKDPublicKeyArgs};
 use ic_cdk::{init, update};
 use ic_stable_structures::memory_manager::{MemoryId, MemoryManager, VirtualMemory};
 use ic_stable_structures::{Cell as StableCell, DefaultMemoryImpl};
@@ -19,7 +19,7 @@ thread_local! {
         RefCell::new(StableCell::init(
             MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(0))),
             String::new(),
-        ).expect("failed to initialize key name"));
+        ));
 }
 
 const DOMAIN_SEPARATOR: &str = "basic_timelock_ibe_example_dapp";
@@ -27,7 +27,7 @@ const DOMAIN_SEPARATOR: &str = "basic_timelock_ibe_example_dapp";
 #[init]
 fn init(key_name_string: String) {
     KEY_NAME.with_borrow_mut(|key_name| {
-        key_name.set(key_name_string).expect("failed to set key name");
+        key_name.set(key_name_string);
     });
 }
 
@@ -43,7 +43,7 @@ async fn get_ibe_public_key() -> VetKeyPublicKey {
         key_id: key_id(),
     };
 
-    let result = ic_cdk::management_canister::vetkd_public_key(&request)
+    let result = ic_cdk_management_canister::vetkd_public_key(&request)
         .await
         .expect("call to vetkd_public_key failed");
 
@@ -54,8 +54,29 @@ async fn get_ibe_public_key() -> VetKeyPublicKey {
     VetKeyPublicKey::from(result.public_key)
 }
 
+/// Timelock check for `decrypt_vetkey`: the identity must be the decimal start time (in seconds)
+/// of a session that has already started. Anything else (future sessions, principals, arbitrary
+/// bytes) is rejected, so neither keys of future sessions nor per-user keys can be derived here.
+fn check_identity_released(identity: &[u8], now_secs: u64) -> Result<(), String> {
+    let text = std::str::from_utf8(identity)
+        .map_err(|_| "identity is not a session timestamp".to_string())?;
+    let canonical = !text.is_empty()
+        && text.bytes().all(|b| b.is_ascii_digit())
+        && (text == "0" || !text.starts_with('0'));
+    if !canonical {
+        return Err("identity is not a session timestamp".to_string());
+    }
+    match text.parse::<u64>() {
+        Ok(session_secs) if session_secs <= now_secs => Ok(()),
+        _ => Err("session has not started yet".to_string()),
+    }
+}
+
 #[update]
 async fn decrypt_vetkey(identity: Vec<u8>) -> Vec<u8> {
+    if let Err(err) = check_identity_released(&identity, ic_cdk::api::time() / 1_000_000_000) {
+        ic_cdk::trap(err);
+    }
     let dummy_seed = vec![0; 32];
     let transport_secret_key = ic_vetkeys::TransportSecretKey::from_seed(dummy_seed.clone())
         .expect("failed to create transport secret key");
@@ -67,7 +88,7 @@ async fn decrypt_vetkey(identity: Vec<u8>) -> Vec<u8> {
         transport_public_key: transport_secret_key.public_key().to_vec(),
     };
 
-    let result = ic_cdk::management_canister::vetkd_derive_key(&request)
+    let result = ic_cdk_management_canister::vetkd_derive_key(&request)
         .await
         .expect("call to vetkd_derive_key failed");
 
@@ -143,7 +164,7 @@ async fn encrypted_symmetric_key_for_user(transport_public_key: Vec<u8>) -> Vec<
         transport_public_key,
     };
 
-    let result = ic_cdk::management_canister::vetkd_derive_key(&request)
+    let result = ic_cdk_management_canister::vetkd_derive_key(&request)
         .await
         .expect("call to vetkd_derive_key failed");
 
@@ -151,3 +172,38 @@ async fn encrypted_symmetric_key_for_user(transport_public_key: Vec<u8>) -> Vec<
 }
 
 ic_cdk::export_candid!();
+
+#[cfg(test)]
+mod tests {
+    use super::check_identity_released;
+
+    const NOW: u64 = 1_711_029_457;
+
+    #[test]
+    fn accepts_past_and_current_session_timestamps() {
+        assert!(check_identity_released(b"1711029400", NOW).is_ok());
+        assert!(check_identity_released(NOW.to_string().as_bytes(), NOW).is_ok());
+        assert!(check_identity_released(b"0", NOW).is_ok());
+    }
+
+    #[test]
+    fn rejects_future_session_timestamps() {
+        assert!(check_identity_released(b"1711029458", NOW).is_err());
+        assert!(check_identity_released(b"99999999999999999999999", NOW).is_err());
+    }
+
+    #[test]
+    fn rejects_non_timestamp_identities() {
+        // a self-authenticating principal (ends with 0x02), as used for per-user keys
+        let principal = [vec![0x30u8; 28], vec![0x02]].concat();
+        assert!(check_identity_released(&principal, NOW).is_err());
+        // a canister principal (ends with 0x01)
+        let canister = [0, 0, 0, 0, 0, 0xe0, 0x00, 0x01, 0x01, 0x01];
+        assert!(check_identity_released(&canister, NOW).is_err());
+        assert!(check_identity_released(b"", NOW).is_err());
+        assert!(check_identity_released(b"0123", NOW).is_err());
+        assert!(check_identity_released(b"+123", NOW).is_err());
+        assert!(check_identity_released(b"12 3", NOW).is_err());
+        assert!(check_identity_released(&[0xff, 0xfe], NOW).is_err());
+    }
+}

@@ -26,11 +26,12 @@ import Owners from '../owners';
 import PriceHistory from '@fe/components/price-history';
 import { Ed25519KeyIdentity } from '@icp-sdk/core/identity';
 import { AnonymousIdentity, Identity } from '@icp-sdk/core/agent';
-import { useQueryClient } from 'react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Principal } from '@icp-sdk/core/principal';
 import { displayWithDecimals } from '@fe/utils';
 import DepositHistory from '@fe/components/deposit-history';
 import DarkOrders from '@fe/components/dark-orders';
+import { seedIdentityAllowed } from '@fe/integration/network';
 
 const Root = () => {
   const { identity, setIdentity } = useIdentity();
@@ -46,7 +47,7 @@ const Root = () => {
   const { data: auctionQuery } = useAuctionQuery();
   const { data: points } = usePoints(auctionQuery);
   const { data: sessionsCounter } = useSessionsCounter();
-  const getInfo = (ledger: Principal): { symbol: string, decimals: number } => {
+  const getInfo = (ledger: Principal): { symbol: string; decimals: number } => {
     try {
       const mapItem = (symbols || []).find(([p, s]) => p.toText() == ledger.toText());
       return mapItem ? mapItem[1] : { symbol: '-', decimals: 0 };
@@ -62,8 +63,7 @@ const Root = () => {
     try {
       Principal.fromText(auctionIdInput);
       updateAuctionCanisterId(auctionIdInput);
-    } catch (err) {
-    }
+    } catch (err) {}
   }, [auctionIdInput]);
 
   useEffect(() => {
@@ -86,9 +86,9 @@ const Root = () => {
     if (identity.getPrincipal().toText() !== newIdentity.getPrincipal().toText()) {
       setIdentity(newIdentity);
       await Promise.all([
-        queryClient.invalidateQueries('auctionQuery'),
-        queryClient.invalidateQueries('transaction-history'),
-        queryClient.invalidateQueries('deposit-history'),
+        queryClient.invalidateQueries({ queryKey: ['auctionQuery'] }),
+        queryClient.invalidateQueries({ queryKey: ['transaction-history'] }),
+        queryClient.invalidateQueries({ queryKey: ['deposit-history'] }),
       ]);
     }
   };
@@ -115,24 +115,32 @@ const Root = () => {
               marginBottom: 1,
             }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <Typography sx={{ fontWeight: 700 }} level="body-xs">Auction backend:</Typography>
-              <input type="text" value={auctionIdInput}
-                     onChange={e => setAuctionIdInput(e.target.value)}></input>
+              <Typography sx={{ fontWeight: 700 }} level="body-xs">
+                Auction backend:
+              </Typography>
+              <input type="text" value={auctionIdInput} onChange={e => setAuctionIdInput(e.target.value)}></input>
               <button onClick={e => setAuctionIdInput(defaultAuctionCanisterId)}>Reset</button>
             </Box>
-            <InfoItem label="Sessions counter"
-                      content={isNaN(Number(sessionsCounter)) ? '-' : String(sessionsCounter)}/>
-            <InfoItem label="Your principal" content={userPrincipal} withCopy/>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              <Typography sx={{ fontWeight: 700 }} level="body-xs">Principal seed:</Typography>
-              <input type="text" onChange={e => onSeedInput(e.target.value)}></input>
-            </Box>
-            <InfoItem label="Quote currency ledger" content={quoteLedger?.toText() || ''} withCopy/>
-            <InfoItem label="Auction principal" content={auctionId} withCopy/>
-            <InfoItem label="Minimum order size"
-                      content={quoteLedger ? displayWithDecimals(minimumOrder || 0, getInfo(quoteLedger).decimals, 6) : '-'}/>
-            <InfoItem label="Points"
-                      content={isNaN(Number(points)) ? '-' : String(points)}/>
+            <InfoItem
+              label="Sessions counter"
+              content={isNaN(Number(sessionsCounter)) ? '-' : String(sessionsCounter)}
+            />
+            <InfoItem label="Your principal" content={userPrincipal} withCopy />
+            {seedIdentityAllowed(window.location) && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <Typography sx={{ fontWeight: 700 }} level="body-xs">
+                  Principal seed:
+                </Typography>
+                <input type="text" onChange={e => onSeedInput(e.target.value)}></input>
+              </Box>
+            )}
+            <InfoItem label="Quote currency ledger" content={quoteLedger?.toText() || ''} withCopy />
+            <InfoItem label="Auction principal" content={auctionId} withCopy />
+            <InfoItem
+              label="Minimum order size"
+              content={quoteLedger ? displayWithDecimals(minimumOrder || 0, getInfo(quoteLedger).decimals, 6) : '-'}
+            />
+            <InfoItem label="Points" content={isNaN(Number(points)) ? '-' : String(points)} />
           </Box>
         </Box>
         <Box
@@ -152,19 +160,19 @@ const Root = () => {
             <Tab color="neutral">Price history</Tab>
             <Tab color="neutral">Admins</Tab>
           </TabList>
-          <ConnectButton/>
-          <ThemeButton sx={{ marginLeft: 1 }}/>
-          <PushBell sx={{ marginLeft: 1 }}/>
+          <ConnectButton />
+          <ThemeButton sx={{ marginLeft: 1 }} />
+          <PushBell sx={{ marginLeft: 1 }} />
         </Box>
-        {tabValue === 0 && <Assets/>}
-        {tabValue === 1 && <Credits/>}
-        {tabValue === 2 && <Orders kind="bid"/>}
-        {tabValue === 3 && <Orders kind="ask"/>}
-        {tabValue === 4 && <DarkOrders/>}
-        {tabValue === 5 && <DepositHistory/>}
-        {tabValue === 6 && <TransactionsHistory/>}
-        {tabValue === 7 && <PriceHistory/>}
-        {tabValue === 8 && <Owners/>}
+        {tabValue === 0 && <Assets />}
+        {tabValue === 1 && <Credits />}
+        {tabValue === 2 && <Orders kind="bid" />}
+        {tabValue === 3 && <Orders kind="ask" />}
+        {tabValue === 4 && <DarkOrders />}
+        {tabValue === 5 && <DepositHistory />}
+        {tabValue === 6 && <TransactionsHistory />}
+        {tabValue === 7 && <PriceHistory />}
+        {tabValue === 8 && <Owners />}
       </Tabs>
     </Box>
   );

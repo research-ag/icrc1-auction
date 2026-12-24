@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { AnonymousIdentity, Identity } from '@icp-sdk/core/agent';
-import { useQueryClient } from 'react-query';
+import { useQueryClient } from '@tanstack/react-query';
 
 interface IIdentityContext {
   identity: Identity;
@@ -26,15 +26,15 @@ export const IdentityProvider = ({ children }: IdentityProviderProps) => {
     if (!principalText) return;
     // Invalidate identity-scoped queries so the active tab refreshes immediately
     try {
-      queryClient.invalidateQueries('auctionQuery');
-      queryClient.invalidateQueries('myCredits');
-      queryClient.invalidateQueries('myBids');
-      queryClient.invalidateQueries('myAsks');
-      queryClient.invalidateQueries('dark-order-books');
-      queryClient.invalidateQueries('deposit-history');
-      queryClient.invalidateQueries('transaction-history');
-      queryClient.invalidateQueries('myPoints');
-      queryClient.invalidateQueries(['userSettings']);
+      queryClient.invalidateQueries({ queryKey: ['auctionQuery'] });
+      queryClient.invalidateQueries({ queryKey: ['myCredits'] });
+      queryClient.invalidateQueries({ queryKey: ['myBids'] });
+      queryClient.invalidateQueries({ queryKey: ['myAsks'] });
+      queryClient.invalidateQueries({ queryKey: ['dark-order-books'] });
+      queryClient.invalidateQueries({ queryKey: ['deposit-history'] });
+      queryClient.invalidateQueries({ queryKey: ['transaction-history'] });
+      queryClient.invalidateQueries({ queryKey: ['myPoints'] });
+      queryClient.invalidateQueries({ queryKey: ['userSettings'] });
     } catch (_e) {
       // no-op
     }

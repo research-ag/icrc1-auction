@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "moc": "2.3.1",
+  "replica": "pocket-ic",
+  "replicaVersion": "16.1.0",
+  "gc": "incremental",
+  "forceGc": false,
+  "results": [
+    [
+      "Parse N books:10",
+      {
+        "rts_stable_memory_size": 0,
+        "stable_memory_size": 0,
+        "instructions": 94392522,
+        "rts_memory_size": 7012352,
+        "rts_total_allocation": 7037280,
+        "rts_collector_instructions": 0,
+        "rts_mutator_instructions": 0,
+        "rts_logical_stable_memory_size": 0,
+        "rts_heap_size": 7037280,
+        "rts_reclaimed": 0
+      }
+    ],
+    [
+      "Parse N books:100",
+      {
+        "rts_stable_memory_size": 0,
+        "stable_memory_size": 0,
+        "instructions": 943754328,
+        "rts_memory_size": 51183616,
+        "rts_total_allocation": 70372800,
+        "rts_collector_instructions": 0,
+        "rts_mutator_instructions": 0,
+        "rts_logical_stable_memory_size": 0,
+        "rts_heap_size": 70372800,
+        "rts_reclaimed": 0
+      }
+    ],
+    [
+      "Parse N books:1000",
+      {
+        "rts_stable_memory_size": 0,
+        "stable_memory_size": 0,
+        "instructions": 9434074645,
+        "rts_memory_size": 0,
+        "rts_total_allocation": 703728000,
+        "rts_collector_instructions": 0,
+        "rts_mutator_instructions": 0,
+        "rts_logical_stable_memory_size": 0,
+        "rts_heap_size": 703728000,
+        "rts_reclaimed": 0
+      }
+    ],
+    [
+      "Settle asset with N books:10",
+      {
+        "rts_stable_memory_size": 0,
+        "stable_memory_size": 0,
+        "instructions": 15237842,
+        "rts_memory_size": 655360,
+        "rts_total_allocation": 682928,
+        "rts_collector_instructions": 0,
+        "rts_mutator_instructions": 0,
+        "rts_logical_stable_memory_size": 0,
+        "rts_heap_size": 682928,
+        "rts_reclaimed": 0
+      }
+    ],
+    [
+      "Settle asset with N books:100",
+      {
+        "rts_stable_memory_size": 0,
+        "stable_memory_size": 0,
+        "instructions": 161760118,
+        "rts_memory_size": 6815744,
+        "rts_total_allocation": 6789880,
+        "rts_collector_instructions": 0,
+        "rts_mutator_instructions": 0,
+        "rts_logical_stable_memory_size": 0,
+        "rts_heap_size": 6789880,
+        "rts_reclaimed": 0
+      }
+    ],
+    [
+      "Settle asset with N books:1000",
+      {
+        "rts_stable_memory_size": 0,
+        "stable_memory_size": 0,
+        "instructions": 1742272233,
+        "rts_memory_size": 55377920,
+        "rts_total_allocation": 67931840,
+        "rts_collector_instructions": 0,
+        "rts_mutator_instructions": 0,
+        "rts_logical_stable_memory_size": 0,
+        "rts_heap_size": 67931840,
+        "rts_reclaimed": 0
+      }
+    ]
+  ]
+}

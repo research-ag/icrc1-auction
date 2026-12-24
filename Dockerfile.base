@@ -1,37 +1,38 @@
 ARG PLATFORM=linux/amd64
-FROM --platform=${PLATFORM} alpine:latest AS build
+# alpine 3.25.1, pinned by digest so that every build starts from the same image
+ARG ALPINE=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+FROM --platform=${PLATFORM} ${ALPINE} AS build
 
 RUN apk add --no-cache curl ca-certificates tar \
     && update-ca-certificates
 
 RUN mkdir -p /install/bin
 
-# Install ic-wasm
+# Each tool is checked against the sha256 in docker-compose.yml; the build fails on a mismatch or a missing hash.
+
+# Install ic-wasm (the release publishes no hash for the archive, so the extracted binary is checked)
 ARG IC_WASM_VERSION
-RUN curl -L https://github.com/research-ag/ic-wasm/releases/download/${IC_WASM_VERSION}/ic-wasm-x86_64-unknown-linux-musl.tar.gz -o ic-wasm.tgz \
+ARG IC_WASM_SHA256
+RUN curl -fsSL https://github.com/research-ag/ic-wasm/releases/download/${IC_WASM_VERSION}/ic-wasm-x86_64-unknown-linux-musl.tar.gz -o ic-wasm.tgz \
     && tar xzf ic-wasm.tgz \
+    && echo "${IC_WASM_SHA256}  ic-wasm" | sha256sum -c - \
     && install ic-wasm /install/bin
 
-# Install mops-cli 
+# Install mops-cli
 ARG MOPS_CLI_VERSION
-RUN curl -L https://github.com/dfinity/mops-cli/releases/download/${MOPS_CLI_VERSION}/mops-cli-linux64 -o mops-cli \
+ARG MOPS_CLI_SHA256
+RUN curl -fsSL https://github.com/dfinity/mops-cli/releases/download/${MOPS_CLI_VERSION}/mops-cli-linux64 -o mops-cli \
+    && echo "${MOPS_CLI_SHA256}  mops-cli" | sha256sum -c - \
     && install mops-cli /install/bin
 
 # Install moc
 ARG MOC_VERSION
-RUN if dpkg --compare-versions "${MOC_VERSION}" lt "0.9.5"; then \
-      curl -L https://github.com/dfinity/motoko/releases/download/${MOC_VERSION}/motoko-linux64-${MOC_VERSION}.tar.gz -o motoko.tgz; \
-    else \
-      curl -L https://github.com/dfinity/motoko/releases/download/${MOC_VERSION}/motoko-Linux-x86_64-${MOC_VERSION}.tar.gz -o motoko.tgz; \
-    fi \
+ARG MOC_SHA256
+RUN curl -fsSL https://github.com/dfinity/motoko/releases/download/${MOC_VERSION}/motoko-Linux-x86_64-${MOC_VERSION}.tar.gz -o motoko.tgz \
+    && echo "${MOC_SHA256}  motoko.tgz" | sha256sum -c - \
     && tar xzf motoko.tgz \
-    && install moc /install/bin 
+    && install moc /install/bin
 
-# If dpkg is not available then use this line above:
-#   RUN if [ "$(printf '%s\n' "${MOC_VERSION}" "0.9.4" | sort -V | head -n 1)" = "${MOC_VERSION}" ]; then \
-
-
-
-FROM --platform=${PLATFORM} alpine:latest
+FROM --platform=${PLATFORM} ${ALPINE}
 RUN apk add bash
 COPY --from=build /install/bin/* /usr/local/bin/

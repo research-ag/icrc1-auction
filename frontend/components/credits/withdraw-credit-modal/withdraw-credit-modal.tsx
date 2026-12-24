@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { Controller, SubmitHandler, useForm, useFormState } from 'react-hook-form';
+import { Controller, Resolver, SubmitHandler, useForm, useFormState } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z as zod } from 'zod';
 import { Box, Button, FormControl, FormLabel, Input, Modal, ModalClose, ModalDialog, Typography } from '@mui/joy';
@@ -7,7 +7,7 @@ import { Box, Button, FormControl, FormLabel, Input, Modal, ModalClose, ModalDia
 import { useTokenInfoMap, useWithdrawCredit } from '@fe/integration';
 import ErrorAlert from '../../../components/error-alert';
 import { enqueueSnackbar } from 'notistack';
-import { validatePrincipal } from "@fe/utils";
+import { validatePrincipal } from '@fe/utils';
 
 interface WithdrawCreditFormValues {
   amount: number;
@@ -26,9 +26,7 @@ const schema = zod.object({
     .string()
     .min(0)
     .refine(value => !isNaN(Number(value))),
-  owner: zod
-    .string()
-    .refine(value => value === '' || validatePrincipal(value)),
+  owner: zod.string().refine(value => value === '' || validatePrincipal(value)),
   subaccount: zod.string(),
 });
 
@@ -48,13 +46,14 @@ const WithdrawCreditModal = ({ isOpen, onClose, ledger }: WithdrawCreditModalPro
     reset: resetForm,
   } = useForm<WithdrawCreditFormValues>({
     defaultValues,
-    resolver: zodResolver(schema),
+    // the schema validates the raw input strings, form values are typed by their meaning (pre-existing mismatch)
+    resolver: zodResolver(schema) as unknown as Resolver<WithdrawCreditFormValues>,
     mode: 'onChange',
   });
 
   const { isDirty, isValid } = useFormState({ control });
 
-  const { mutate: withdraw, error, isLoading, reset: resetApi } = useWithdrawCredit();
+  const { mutate: withdraw, error, isPending: isLoading, reset: resetApi } = useWithdrawCredit();
 
   const { data: symbols } = useTokenInfoMap();
   const getTokenDecimals = (ledger: string): number => {
@@ -87,7 +86,7 @@ const WithdrawCreditModal = ({ isOpen, onClose, ledger }: WithdrawCreditModalPro
         ledger,
         subaccount,
         owner: data.owner === '' ? undefined : data.owner,
-        amount: Math.round(data.amount * Math.pow(10, decimals))
+        amount: Math.round(data.amount * Math.pow(10, decimals)),
       },
       {
         onSuccess: () => {
@@ -105,7 +104,7 @@ const WithdrawCreditModal = ({ isOpen, onClose, ledger }: WithdrawCreditModalPro
   return (
     <Modal open={isOpen} onClose={onClose}>
       <ModalDialog sx={{ width: 'calc(100% - 50px)', maxWidth: '450px' }}>
-        <ModalClose/>
+        <ModalClose />
         <Typography level="h4">Withdraw credit (ledger {ledger})</Typography>
         <form onSubmit={handleSubmit(submit)} autoComplete="off">
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -164,7 +163,7 @@ const WithdrawCreditModal = ({ isOpen, onClose, ledger }: WithdrawCreditModalPro
               )}
             />
           </Box>
-          {!!error && <ErrorAlert errorMessage={(error as Error).message}/>}
+          {!!error && <ErrorAlert errorMessage={(error as Error).message} />}
           <Button
             sx={{ marginTop: 2 }}
             variant="solid"

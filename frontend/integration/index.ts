@@ -1,14 +1,21 @@
-import { useMutation, useQuery, useQueryClient } from 'react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryWithCallbacks } from '../queryClient';
 import queryClientSingleton from '../queryClient';
 import { useSnackbar } from 'notistack';
 
 import { useIdentity } from './identity';
 import { Principal } from '@icp-sdk/core/principal';
 import { useMemo } from 'react';
-import { createActor } from '@declarations/icrc1_auction';
-import { AuctionQueryResponse } from '@declarations/icrc1_auction/icrc1_auction_development.did';
+import { createActor, type Icrc1_auction, OrderBookType } from '@declarations/icrc1_auction';
 import { createActor as createLedgerActor } from '@declarations/icrc1_ledger_mock';
-import { createActor as createCryptoActor, canisterId as CRYPTO_CANISTER_ID } from '@declarations/crypto';
+import { createActor as createCryptoActor } from '@declarations/crypto';
+import { safeGetCanisterEnv } from '@icp-sdk/core/agent/canister-env';
+import { cryptoCanisterIdFor, defaultAuctionCanisterIdFor, networkAgentOptions } from './network';
+
+export type AuctionQueryResponse = Awaited<ReturnType<Icrc1_auction['auction_query']>>;
+const canisterEnv = safeGetCanisterEnv();
+const CRYPTO_CANISTER_ID = cryptoCanisterIdFor(window.location, canisterEnv);
+const agentOptions = networkAgentOptions(window.location, canisterEnv?.IC_ROOT_KEY);
 import { CKBTC_MINTER_MAINNET_XPUBKEY, Minter } from '@research-ag/ckbtc-address-js';
 import { DerivedPublicKey, IbeCiphertext, IbeIdentity, IbeSeed } from '@dfinity/vetkeys';
 import { encryptWithVetKD } from '@fe/crypto/vetkd';
@@ -32,7 +39,8 @@ const replaceBigInts = <T>(obj: T): T => {
   return obj;
 };
 
-export const defaultAuctionCanisterId = 'farwr-jqaaa-aaaao-qj4ya-cai';
+// empty on a local page without the asset canister's env: the auction id must be typed in
+export const defaultAuctionCanisterId = defaultAuctionCanisterIdFor(window.location, canisterEnv) ?? '';
 
 let ckBtcMinter = new Minter(CKBTC_MINTER_MAINNET_XPUBKEY);
 
@@ -54,18 +62,18 @@ export const updateAuctionCanisterId = (ps: string) => {
   const queryClient = queryClientSingleton;
   Promise.all([
     // Global/canister-scoped
-    queryClient.invalidateQueries('admins'),
-    queryClient.invalidateQueries('assets'),
-    queryClient.invalidateQueries('assetInfos'),
-    queryClient.invalidateQueries('auctionQuery'),
+    queryClient.invalidateQueries({ queryKey: ['admins'] }),
+    queryClient.invalidateQueries({ queryKey: ['assets'] }),
+    queryClient.invalidateQueries({ queryKey: ['assetInfos'] }),
+    queryClient.invalidateQueries({ queryKey: ['auctionQuery'] }),
     // Identity-scoped views (refresh when backend changes)
-    queryClient.invalidateQueries('myCredits'),
-    queryClient.invalidateQueries('myBids'),
-    queryClient.invalidateQueries('myAsks'),
-    queryClient.invalidateQueries('dark-order-books'),
-    queryClient.invalidateQueries('deposit-history'),
-    queryClient.invalidateQueries('transaction-history'),
-    queryClient.invalidateQueries('myPoints'),
+    queryClient.invalidateQueries({ queryKey: ['myCredits'] }),
+    queryClient.invalidateQueries({ queryKey: ['myBids'] }),
+    queryClient.invalidateQueries({ queryKey: ['myAsks'] }),
+    queryClient.invalidateQueries({ queryKey: ['dark-order-books'] }),
+    queryClient.invalidateQueries({ queryKey: ['deposit-history'] }),
+    queryClient.invalidateQueries({ queryKey: ['transaction-history'] }),
+    queryClient.invalidateQueries({ queryKey: ['myPoints'] }),
   ]).then();
 };
 
@@ -76,8 +84,7 @@ export const useAuction = () => {
     const auction = createActor(canisterId, {
       agentOptions: {
         identity,
-        verifyQuerySignatures: false,
-        host: 'https://icp-api.io',
+        ...agentOptions,
       },
     });
     return { auction };
@@ -90,7 +97,7 @@ export const useAuction = () => {
     const auction = createActor(defaultAuctionCanisterId, {
       agentOptions: {
         identity,
-        verifyQuerySignatures: false,
+        ...agentOptions,
       },
     });
     return { auction };
@@ -99,41 +106,33 @@ export const useAuction = () => {
 
 export const useQuoteLedger = () => {
   const { auction } = useAuction();
-  return useQuery('quoteLedger', () => auction.getQuoteLedger(), {
-    onError: () => {
-      useQueryClient().removeQueries('quoteLedger');
-    },
+  return useQueryWithCallbacks({
+    queryKey: ['quoteLedger'],
+    queryFn: () => auction.getQuoteLedger(),
   });
 };
 
 export const useSessionsCounter = () => {
   const { auction } = useAuction();
-  return useQuery('sessionsCounter', () => auction.nextSession().then(({ counter }) => counter), {
-    onError: () => {
-      useQueryClient().removeQueries('sessionsCounter');
-    },
+  return useQueryWithCallbacks({
+    queryKey: ['sessionsCounter'],
+    queryFn: () => auction.nextSession().then(({ counter }) => counter),
   });
 };
 
 export const useMinimumOrder = () => {
   const { auction } = useAuction();
-  return useQuery(
-    'minimumOrder',
-    () => auction.settings().then(({ orderQuoteVolumeMinimum }) => orderQuoteVolumeMinimum),
-    {
-      onError: () => {
-        useQueryClient().removeQueries('minimumOrder');
-      },
-    },
-  );
+  return useQueryWithCallbacks({
+    queryKey: ['minimumOrder'],
+    queryFn: () => auction.settings().then(({ orderQuoteVolumeMinimum }) => orderQuoteVolumeMinimum),
+  });
 };
 
 export const usePrincipalToSubaccount = (p: Principal) => {
   const { auction } = useAuction();
-  return useQuery('subaccount_' + p.toText(), async () => auction.principalToSubaccount(p), {
-    onError: () => {
-      useQueryClient().removeQueries('subaccount_' + p.toText());
-    },
+  return useQueryWithCallbacks({
+    queryKey: ['subaccount_' + p.toText()],
+    queryFn: async () => auction.principalToSubaccount(p),
   });
 };
 
@@ -144,24 +143,22 @@ export const useAddAsset = () => {
 
   const { enqueueSnackbar } = useSnackbar();
 
-  return useMutation(
-    (formObj: { principal: Principal; minAskVolume: number }) =>
+  return useMutation({
+    mutationFn: (formObj: { principal: Principal; minAskVolume: number }) =>
       auction.registerAsset(formObj.principal, BigInt(formObj.minAskVolume)),
-    {
-      onSuccess: (res, { principal, minAskVolume }) => {
-        if ('Err' in res) {
-          enqueueSnackbar(`Failed to add ledger: ${JSON.stringify(res.Err, bigIntReplacer)}`, { variant: 'error' });
-        } else {
-          queryClient.invalidateQueries('assets');
-          queryClient.invalidateQueries('assetInfos');
-          enqueueSnackbar(`Ledger ${principal.toText()} added. Asset index: ${minAskVolume}`, { variant: 'success' });
-        }
-      },
-      onError: () => {
-        enqueueSnackbar('Failed to add ledger', { variant: 'error' });
-      },
+    onSuccess: (res, { principal, minAskVolume }) => {
+      if (res.__kind__ === 'Err') {
+        enqueueSnackbar(`Failed to add ledger: ${JSON.stringify(res.Err, bigIntReplacer)}`, { variant: 'error' });
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['assets'] });
+        queryClient.invalidateQueries({ queryKey: ['assetInfos'] });
+        enqueueSnackbar(`Ledger ${principal.toText()} added. Asset index: ${minAskVolume}`, { variant: 'success' });
+      }
     },
-  );
+    onError: () => {
+      enqueueSnackbar('Failed to add ledger', { variant: 'error' });
+    },
+  });
 };
 
 export const useListAssets = () => {
@@ -169,12 +166,12 @@ export const useListAssets = () => {
   const { enqueueSnackbar } = useSnackbar();
   const queryClient = useQueryClient();
 
-  return useQuery('assets', async () => auction.icrc84_supported_tokens(), {
-    onSettled: _ => queryClient.invalidateQueries('assetInfos'),
+  return useQueryWithCallbacks({
+    queryKey: ['assets'],
+    queryFn: async () => auction.icrc84_supported_tokens(),
+    onSettled: _ => queryClient.invalidateQueries({ queryKey: ['assetInfos'] }),
     onError: err => {
       enqueueSnackbar(`Failed to fetch credits: ${err}`, { variant: 'error' });
-      queryClient.removeQueries('assets');
-      queryClient.removeQueries('assetInfos');
     },
   });
 };
@@ -183,13 +180,23 @@ export const useTokenInfoMap = () => {
   useListAssets();
   const { enqueueSnackbar } = useSnackbar();
   const queryClient = useQueryClient();
-  return useQuery(
-    'assetInfos',
-    async () => {
-      const assets = queryClient.getQueryData('assets') as Principal[] | undefined;
-      const info = await Promise.all((assets || []).map(async p => createLedgerActor(p, { agentOptions: { host: 'https://icp-api.io' } }).icrc1_metadata()));
+  return useQueryWithCallbacks({
+    queryKey: ['assetInfos'],
+    queryFn: async () => {
+      const assets = queryClient.getQueryData(['assets']) as Principal[] | undefined;
+      const info = await Promise.all(
+        (assets || []).map(async p => createLedgerActor(p.toText(), { agentOptions }).icrc1_metadata()),
+      );
       const mapInfo = (
-        info: ['icrc1:decimals' | 'icrc1:symbol', { Nat: bigint } | { Text: string }][],
+        info: [
+          string,
+          (
+            | { __kind__: 'Int'; Int: bigint }
+            | { __kind__: 'Nat'; Nat: bigint }
+            | { __kind__: 'Blob'; Blob: Uint8Array }
+            | { __kind__: 'Text'; Text: string }
+          ),
+        ][],
       ): {
         symbol: string;
         decimals: number;
@@ -199,10 +206,10 @@ export const useTokenInfoMap = () => {
           decimals: 0,
         };
         for (const [k, v] of info) {
-          if (k === 'icrc1:decimals') {
-            ret.decimals = Number((v as any).Nat as bigint);
-          } else if (k === 'icrc1:symbol') {
-            ret.symbol = (v as any).Text;
+          if (k === 'icrc1:decimals' && v.__kind__ === 'Nat') {
+            ret.decimals = Number(v.Nat);
+          } else if (k === 'icrc1:symbol' && v.__kind__ === 'Text') {
+            ret.symbol = v.Text;
           }
         }
         return ret;
@@ -215,13 +222,10 @@ export const useTokenInfoMap = () => {
         },
       ][];
     },
-    {
-      onError: err => {
-        enqueueSnackbar(`Failed to fetch asset info: ${err}`, { variant: 'error' });
-        queryClient.removeQueries('assetInfos');
-      },
+    onError: err => {
+      enqueueSnackbar(`Failed to fetch asset info: ${err}`, { variant: 'error' });
     },
-  );
+  });
 };
 
 export const useAuctionQuery = () => {
@@ -230,54 +234,47 @@ export const useAuctionQuery = () => {
   const { identity } = useIdentity();
   const canisterId = useAuctionCanisterId();
   const principalText = identity?.getPrincipal?.().toText?.();
-  const queryClient = useQueryClient();
-  return useQuery(
-    ['auctionQuery', canisterId, principalText],
-    async () => {
+  return useQueryWithCallbacks({
+    queryKey: ['auctionQuery', canisterId, principalText],
+    queryFn: async () => {
       return replaceBigInts(
         await auction.auction_query([], {
-          asks: [true],
-          bids: [true],
-          credits: [true],
-          dark_order_books: [true],
-          session_numbers: [],
-          deposit_history: [[BigInt(10000), BigInt(0)]],
-          transaction_history: [[BigInt(10000), BigInt(0)]],
-          price_history: [],
-          immediate_price_history: [],
-          last_prices: [],
-          last_immediate_prices: [],
-          order_book_info: [],
-          immediate_order_book_info: [],
-          reversed_history: [true],
+          asks: true,
+          bids: true,
+          credits: true,
+          dark_order_books: true,
+          deposit_history: [BigInt(10000), BigInt(0)],
+          transaction_history: [BigInt(10000), BigInt(0)],
+          reversed_history: true,
         }),
       );
     },
-    {
-      onError: err => {
-        enqueueSnackbar(`Failed to query auction: ${err}`, { variant: 'error' });
-        queryClient.removeQueries(['auctionQuery']);
-      },
+    onError: err => {
+      enqueueSnackbar(`Failed to query auction: ${err}`, { variant: 'error' });
     },
-  );
+  });
 };
 
 export const useListOrders = (auctionQueryData: AuctionQueryResponse | undefined, kind: 'ask' | 'bid') => {
-  return useQuery(
-    [kind === 'bid' ? 'myBids' : 'myAsks', auctionQueryData],
-    async () => (kind === 'ask' ? auctionQueryData?.asks : auctionQueryData?.bids) || [],
-    { enabled: !!auctionQueryData },
-  );
+  return useQuery({
+    queryKey: [kind === 'bid' ? 'myBids' : 'myAsks', auctionQueryData],
+    queryFn: async () => (kind === 'ask' ? auctionQueryData?.asks : auctionQueryData?.bids) || [],
+    enabled: !!auctionQueryData,
+  });
 };
 
 export const useListCredits = (auctionQueryData: AuctionQueryResponse | undefined) => {
-  return useQuery(['myCredits', auctionQueryData], async () => auctionQueryData?.credits || [], {
+  return useQuery({
+    queryKey: ['myCredits', auctionQueryData],
+    queryFn: async () => auctionQueryData?.credits || [],
     enabled: !!auctionQueryData,
   });
 };
 
 export const usePoints = (auctionQueryData: AuctionQueryResponse | undefined) => {
-  return useQuery(['myPoints', auctionQueryData], async () => auctionQueryData?.points || 0, {
+  return useQuery({
+    queryKey: ['myPoints', auctionQueryData],
+    queryFn: async () => auctionQueryData?.points || 0,
     enabled: !!auctionQueryData,
   });
 };
@@ -286,13 +283,14 @@ export const useNotify = () => {
   const { auction } = useAuction();
   const queryClient = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();
-  return useMutation((icrc1Ledger: Principal) => auction.icrc84_notify({ token: icrc1Ledger }), {
+  return useMutation({
+    mutationFn: (icrc1Ledger: Principal) => auction.icrc84_notify({ token: icrc1Ledger }),
     onSuccess: res => {
-      if ('Err' in res) {
+      if (res.__kind__ === 'Err') {
         enqueueSnackbar(`Failed to deposit: ${JSON.stringify(res.Err, bigIntReplacer)}`, { variant: 'error' });
       } else {
-        queryClient.invalidateQueries('auctionQuery');
-        queryClient.invalidateQueries('deposit-history');
+        queryClient.invalidateQueries({ queryKey: ['auctionQuery'] });
+        queryClient.invalidateQueries({ queryKey: ['deposit-history'] });
         enqueueSnackbar(`Deposited ${Number(res.Ok.credit_inc)} tokens successfully`, { variant: 'success' });
       }
     },
@@ -306,34 +304,32 @@ export const useBtcAddress = (p: Principal) => {
   const { auction } = useAuction();
   const canisterId = useAuctionCanisterId();
   const { enqueueSnackbar } = useSnackbar();
-  return useQuery(
-    'btc_addrr_' + p.toText(),
-    async () => {
+  return useQueryWithCallbacks({
+    queryKey: ['btc_addrr_' + p.toText()],
+    queryFn: async () => {
       return ckBtcMinter.depositAddr({
         owner: canisterId,
         subaccount: userToSubaccount(p),
       });
     },
-    {
-      onError: err => {
-        useQueryClient().removeQueries('btc_addrr_' + p.toText());
-        enqueueSnackbar(`${err}`, { variant: 'error' });
-      },
+    onError: err => {
+      enqueueSnackbar(`${err}`, { variant: 'error' });
     },
-  );
+  });
 };
 
 export const useBtcNotify = () => {
   const { auction } = useAuction();
   const queryClient = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();
-  return useMutation(() => auction.btc_notify(), {
+  return useMutation({
+    mutationFn: () => auction.btc_notify(),
     onSuccess: res => {
-      if ('Err' in res) {
+      if (res.__kind__ === 'Err') {
         enqueueSnackbar(`Failed to deposit: ${JSON.stringify(res.Err, bigIntReplacer)}`, { variant: 'error' });
       } else {
-        queryClient.invalidateQueries('myCredits');
-        queryClient.invalidateQueries('deposit-history');
+        queryClient.invalidateQueries({ queryKey: ['myCredits'] });
+        queryClient.invalidateQueries({ queryKey: ['deposit-history'] });
         enqueueSnackbar(`Deposited ${Number(res.Ok.credit_inc)} tokens successfully`, { variant: 'success' });
       }
     },
@@ -347,99 +343,107 @@ export const useDeposit = () => {
   const { auction } = useAuction();
   const queryClient = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();
-  return useMutation(
-    (arg: { token: Principal; amount: number; owner: Principal; subaccount: Uint8Array | number[] | null }) =>
+  return useMutation({
+    mutationFn: (arg: { token: Principal; amount: number; owner: Principal; subaccount: Uint8Array | null }) =>
       auction.icrc84_deposit({
         token: arg.token,
         amount: BigInt(arg.amount),
         from: {
           owner: arg.owner,
-          subaccount: arg.subaccount ? [arg.subaccount] : [],
+          subaccount: arg.subaccount ?? undefined,
         },
-        expected_fee: [],
+        expected_fee: undefined,
       }),
-    {
-      onSuccess: res => {
-        if ('Err' in res) {
-          enqueueSnackbar(`Failed to deposit: ${JSON.stringify(res.Err, bigIntReplacer)}`, { variant: 'error' });
-        } else {
-          queryClient.invalidateQueries('auctionQuery');
-          enqueueSnackbar(`Deposited ${Number(res.Ok.credit_inc)} tokens successfully`, { variant: 'success' });
-        }
-      },
-      onError: err => {
-        enqueueSnackbar(`Failed to deposit: ${err}`, { variant: 'error' });
-      },
+    onSuccess: res => {
+      if (res.__kind__ === 'Err') {
+        enqueueSnackbar(`Failed to deposit: ${JSON.stringify(res.Err, bigIntReplacer)}`, { variant: 'error' });
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['auctionQuery'] });
+        enqueueSnackbar(`Deposited ${Number(res.Ok.credit_inc)} tokens successfully`, { variant: 'success' });
+      }
     },
-  );
+    onError: err => {
+      enqueueSnackbar(`Failed to deposit: ${err}`, { variant: 'error' });
+    },
+  });
 };
 
 export const usePlaceOrder = (kind: 'ask' | 'bid') => {
   const { auction } = useAuction();
   const queryClient = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();
-  return useMutation(
-    (formObj: { ledger: string; volume: number; price: number; orderBookType: 'delayed' | 'immediate' }) =>
+  return useMutation({
+    mutationFn: (formObj: { ledger: string; volume: number; price: number; orderBookType: 'delayed' | 'immediate' }) =>
       (kind === 'bid' ? auction.placeBids : auction.placeAsks).bind(auction)(
-        [[Principal.fromText(formObj.ledger), { [formObj.orderBookType]: null } as any, BigInt(formObj.volume), Number(formObj.price)]],
-        [],
+        [
+          [
+            Principal.fromText(formObj.ledger),
+            formObj.orderBookType === 'delayed' ? OrderBookType.delayed : OrderBookType.immediate,
+            BigInt(formObj.volume),
+            Number(formObj.price),
+          ],
+        ],
+        null,
       ),
-    {
-      onSuccess: ([res]) => {
-        if ('Err' in res) {
-          enqueueSnackbar(`Failed to place a ${kind}: ${JSON.stringify(res.Err, bigIntReplacer)}`, {
-            variant: 'error',
+    onSuccess: ([res]) => {
+      if (res.__kind__ === 'Err') {
+        enqueueSnackbar(`Failed to place a ${kind}: ${JSON.stringify(res.Err, bigIntReplacer)}`, {
+          variant: 'error',
+        });
+      } else if (res.__kind__ === 'Ok') {
+        queryClient.invalidateQueries({ queryKey: ['auctionQuery'] });
+        const [orderId, placeOrderResult] = res.Ok;
+        if (placeOrderResult.__kind__ === 'placed') {
+          enqueueSnackbar(`${kind} placed, order ID: ${orderId}`, { variant: 'success' });
+        } else if (placeOrderResult.__kind__ === 'executed') {
+          let [price, volumeExecuted] = placeOrderResult.executed[0];
+          enqueueSnackbar(`${kind} executed with price ${price}, volume executed: ${Number(volumeExecuted)}`, {
+            variant: 'success',
           });
-        } else if ('Ok' in res) {
-          queryClient.invalidateQueries('auctionQuery');
-          let orderId = res['Ok'][0];
-          if ('placed' in res['Ok'][1]) {
-            enqueueSnackbar(`${kind} placed, order ID: ${orderId}`, { variant: 'success' });
-          } else if ('executed' in res['Ok'][1]) {
-            let [price, volumeExecuted] = res['Ok'][1]['executed'][0];
-            enqueueSnackbar(`${kind} executed with price ${price}, volume executed: ${Number(volumeExecuted)}`, { variant: 'success' });
-          }
         }
-      },
-      onError: err => {
-        enqueueSnackbar(`Failed to place a ${kind}: ${err}`, { variant: 'error' });
-      },
+      }
     },
-  );
+    onError: err => {
+      enqueueSnackbar(`Failed to place a ${kind}: ${err}`, { variant: 'error' });
+    },
+  });
 };
 
 export const useCancelOrder = (kind: 'ask' | 'bid') => {
   const { auction } = useAuction();
   const queryClient = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();
-  return useMutation(
-    (orderId: bigint) => (kind === 'bid' ? auction.cancelBids([orderId], []) : auction.cancelAsks([orderId], [])),
-    {
-      onSuccess: ([res]) => {
-        if ('Err' in res) {
-          enqueueSnackbar(`Failed to cancel the ${kind}: ${JSON.stringify(res.Err, bigIntReplacer)}`, {
-            variant: 'error',
-          });
-        } else {
-          queryClient.invalidateQueries('auctionQuery');
-          enqueueSnackbar(`${kind} cancelled`, { variant: 'success' });
-        }
-      },
-      onError: err => {
-        enqueueSnackbar(`Failed to cancel the ${kind}: ${err}`, { variant: 'error' });
-      },
+  return useMutation({
+    mutationFn: (orderId: bigint) =>
+      kind === 'bid' ? auction.cancelBids([orderId], null) : auction.cancelAsks([orderId], null),
+    onSuccess: ([res]) => {
+      if (res.__kind__ === 'Err') {
+        enqueueSnackbar(`Failed to cancel the ${kind}: ${JSON.stringify(res.Err, bigIntReplacer)}`, {
+          variant: 'error',
+        });
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['auctionQuery'] });
+        enqueueSnackbar(`${kind} cancelled`, { variant: 'success' });
+      }
     },
-  );
+    onError: err => {
+      enqueueSnackbar(`Failed to cancel the ${kind}: ${err}`, { variant: 'error' });
+    },
+  });
 };
 
 export const useDepositHistory = (auctionQueryData: AuctionQueryResponse | undefined) => {
-  return useQuery(['deposit-history', auctionQueryData], async () => auctionQueryData?.deposit_history || [], {
+  return useQuery({
+    queryKey: ['deposit-history', auctionQueryData],
+    queryFn: async () => auctionQueryData?.deposit_history || [],
     enabled: !!auctionQueryData,
   });
 };
 
 export const useTransactionHistory = (auctionQueryData: AuctionQueryResponse | undefined) => {
-  return useQuery(['transaction-history', auctionQueryData], async () => auctionQueryData?.transaction_history || [], {
+  return useQuery({
+    queryKey: ['transaction-history', auctionQueryData],
+    queryFn: async () => auctionQueryData?.transaction_history || [],
     enabled: !!auctionQueryData,
   });
 };
@@ -448,93 +452,74 @@ export const usePriceHistory = (limit: number, offset: number) => {
   const { auction } = useAuction();
   const { enqueueSnackbar } = useSnackbar();
 
-  return useQuery(
-    ['price-history', offset],
-    async () => {
+  return useQueryWithCallbacks({
+    queryKey: ['price-history', offset],
+    queryFn: async () => {
       const res = await auction.auction_query([], {
-        asks: [],
-        bids: [],
-        credits: [],
-        dark_order_books: [],
-        session_numbers: [],
-        deposit_history: [],
-        transaction_history: [],
-        price_history: [[BigInt(limit), BigInt(offset), false]],
-        immediate_price_history: [],
-        last_prices: [],
-        last_immediate_prices: [],
-        order_book_info: [],
-        immediate_order_book_info: [],
-        reversed_history: [true],
+        reversed_history: true,
+        price_history: [BigInt(limit), BigInt(offset), false],
       });
       return res.price_history;
     },
-    {
-      keepPreviousData: true,
-      onError: err => {
-        enqueueSnackbar(`Failed to fetch price history: ${err}`, { variant: 'error' });
-        useQueryClient().removeQueries('price-history');
-      },
+    placeholderData: keepPreviousData,
+    onError: err => {
+      enqueueSnackbar(`Failed to fetch price history: ${err}`, { variant: 'error' });
     },
-  );
+  });
 };
 
 export const useWithdrawBtc = () => {
   const { auction } = useAuction();
   const queryClient = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();
-  return useMutation(
-    (formObj: { address: string; amount: number }) =>
+  return useMutation({
+    mutationFn: (formObj: { address: string; amount: number }) =>
       auction.btc_withdraw({
         to: formObj.address,
         amount: BigInt(formObj.amount),
       }),
-    {
-      onSuccess: res => {
-        if ('Err' in res) {
-          enqueueSnackbar(`Failed to withdraw BTC: ${JSON.stringify(res.Err, bigIntReplacer)}`, {
-            variant: 'error',
-          });
-        } else if ('Ok' in res) {
-          queryClient.invalidateQueries('myCredits');
-          queryClient.invalidateQueries('deposit-history');
-          enqueueSnackbar(`BTC withdraw request sent. Block index: ${res['Ok'].block_index}`, { variant: 'success' });
-        }
-      },
-      onError: err => {
-        enqueueSnackbar(`Failed to withdraw credit: ${err}`, { variant: 'error' });
-      },
+    onSuccess: res => {
+      if ('Err' in res) {
+        enqueueSnackbar(`Failed to withdraw BTC: ${JSON.stringify(res.Err, bigIntReplacer)}`, {
+          variant: 'error',
+        });
+      } else if ('Ok' in res) {
+        queryClient.invalidateQueries({ queryKey: ['myCredits'] });
+        queryClient.invalidateQueries({ queryKey: ['deposit-history'] });
+        enqueueSnackbar(`BTC withdraw request sent. Block index: ${res['Ok'].block_index}`, { variant: 'success' });
+      }
     },
-  );
+    onError: err => {
+      enqueueSnackbar(`Failed to withdraw credit: ${err}`, { variant: 'error' });
+    },
+  });
 };
 
 export const useWithdrawCycles = () => {
   const { auction } = useAuction();
   const queryClient = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();
-  return useMutation(
-    (formObj: { to: string; amount: number }) =>
+  return useMutation({
+    mutationFn: (formObj: { to: string; amount: number }) =>
       auction.cycles_withdraw({
         to: Principal.fromText(formObj.to),
         amount: BigInt(formObj.amount),
       }),
-    {
-      onSuccess: res => {
-        if ('Err' in res) {
-          enqueueSnackbar(`Failed to withdraw cycles: ${JSON.stringify(res.Err, bigIntReplacer)}`, {
-            variant: 'error',
-          });
-        } else if ('Ok' in res) {
-          queryClient.invalidateQueries('myCredits');
-          queryClient.invalidateQueries('deposit-history');
-          enqueueSnackbar(`Cycles withdrawn successfully`, { variant: 'success' });
-        }
-      },
-      onError: err => {
-        enqueueSnackbar(`Failed to withdraw credit: ${err}`, { variant: 'error' });
-      },
+    onSuccess: res => {
+      if ('Err' in res) {
+        enqueueSnackbar(`Failed to withdraw cycles: ${JSON.stringify(res.Err, bigIntReplacer)}`, {
+          variant: 'error',
+        });
+      } else if ('Ok' in res) {
+        queryClient.invalidateQueries({ queryKey: ['myCredits'] });
+        queryClient.invalidateQueries({ queryKey: ['deposit-history'] });
+        enqueueSnackbar(`Cycles withdrawn successfully`, { variant: 'success' });
+      }
     },
-  );
+    onError: err => {
+      enqueueSnackbar(`Failed to withdraw credit: ${err}`, { variant: 'error' });
+    },
+  });
 };
 
 export const useWithdrawCredit = () => {
@@ -542,34 +527,32 @@ export const useWithdrawCredit = () => {
   const queryClient = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();
   const { identity } = useIdentity();
-  return useMutation(
-    (formObj: { ledger: string; amount: number; owner?: string; subaccount: Uint8Array | null }) =>
+  return useMutation({
+    mutationFn: (formObj: { ledger: string; amount: number; owner?: string; subaccount: Uint8Array | null }) =>
       auction.icrc84_withdraw({
         token: Principal.fromText(formObj.ledger),
         to: {
           owner: formObj.owner ? Principal.fromText(formObj.owner) : identity.getPrincipal(),
-          subaccount: formObj.subaccount ? [formObj.subaccount] : [],
+          subaccount: formObj.subaccount ?? undefined,
         },
         amount: BigInt(formObj.amount),
-        expected_fee: [],
+        expected_fee: undefined,
       }),
-    {
-      onSuccess: res => {
-        if ('Err' in res) {
-          enqueueSnackbar(`Failed to withdraw credit: ${JSON.stringify(res.Err, bigIntReplacer)}`, {
-            variant: 'error',
-          });
-        } else {
-          queryClient.invalidateQueries('auctionQuery');
-          queryClient.invalidateQueries('deposit-history');
-          enqueueSnackbar(`Credit withdrawn successfully`, { variant: 'success' });
-        }
-      },
-      onError: err => {
-        enqueueSnackbar(`Failed to withdraw credit: ${err}`, { variant: 'error' });
-      },
+    onSuccess: res => {
+      if (res.__kind__ === 'Err') {
+        enqueueSnackbar(`Failed to withdraw credit: ${JSON.stringify(res.Err, bigIntReplacer)}`, {
+          variant: 'error',
+        });
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['auctionQuery'] });
+        queryClient.invalidateQueries({ queryKey: ['deposit-history'] });
+        enqueueSnackbar(`Credit withdrawn successfully`, { variant: 'success' });
+      }
     },
-  );
+    onError: err => {
+      enqueueSnackbar(`Failed to withdraw credit: ${err}`, { variant: 'error' });
+    },
+  });
 };
 
 export const useGetAdmins = () => {
@@ -577,10 +560,11 @@ export const useGetAdmins = () => {
 
   const { enqueueSnackbar } = useSnackbar();
 
-  return useQuery('admins', () => auction.listAdmins(), {
+  return useQueryWithCallbacks({
+    queryKey: ['admins'],
+    queryFn: () => auction.listAdmins(),
     onError: () => {
       enqueueSnackbar('Failed to fetch owners', { variant: 'error' });
-      useQueryClient().removeQueries('admins');
     },
   });
 };
@@ -592,9 +576,10 @@ export const useAddAdmin = () => {
 
   const { enqueueSnackbar } = useSnackbar();
 
-  return useMutation((p: Principal) => auction.addAdmin(p), {
+  return useMutation({
+    mutationFn: (p: Principal) => auction.addAdmin(p),
     onSuccess: (_, principal) => {
-      queryClient.invalidateQueries('admins');
+      queryClient.invalidateQueries({ queryKey: ['admins'] });
       enqueueSnackbar(`Principal ${principal} added`, { variant: 'success' });
     },
     onError: () => {
@@ -610,9 +595,10 @@ export const useRemoveAdmin = () => {
 
   const { enqueueSnackbar } = useSnackbar();
 
-  return useMutation((p: Principal) => auction.removeAdmin(p), {
+  return useMutation({
+    mutationFn: (p: Principal) => auction.removeAdmin(p),
     onSuccess: (_, principal) => {
-      queryClient.invalidateQueries('admins');
+      queryClient.invalidateQueries({ queryKey: ['admins'] });
       enqueueSnackbar(`Principal ${principal} removed`, { variant: 'success' });
     },
     onError: err => {
@@ -630,9 +616,10 @@ export const useIsAdmin = () => {
   );
 };
 
-
 export const useListDarkOrderBooks = (auctionQueryData: AuctionQueryResponse | undefined) => {
-  return useQuery(['dark-order-books', auctionQueryData], async () => auctionQueryData?.dark_order_books || [], {
+  return useQuery({
+    queryKey: ['dark-order-books', auctionQueryData],
+    queryFn: async () => auctionQueryData?.dark_order_books || [],
     enabled: !!auctionQueryData,
   });
 };
@@ -644,8 +631,8 @@ export const useManageDarkOrderBook = () => {
   const { identity } = useIdentity();
 
   const encryptIbe = async (data: Uint8Array, nextSessionTimestamp: number) => {
-    const canister = CRYPTO_CANISTER_ID ?? '6jrls-gqaaa-aaaao-a4pgq-cai';
-    const cryptoActor = createCryptoActor(canister, { agentOptions: { host: 'https://icp-api.io' } });
+    if (!CRYPTO_CANISTER_ID) throw new Error('No crypto canister configured');
+    const cryptoActor = createCryptoActor(CRYPTO_CANISTER_ID, { agentOptions });
     const publicKey = DerivedPublicKey.deserialize(new Uint8Array(await cryptoActor.get_ibe_public_key()));
     const ciphertext = IbeCiphertext.encrypt(
       publicKey,
@@ -656,31 +643,33 @@ export const useManageDarkOrderBook = () => {
     return ciphertext.serialize();
   };
 
-  return useMutation(
-    async (arg: { ledger: Principal; orders: { kind: 'ask' | 'bid'; volume: number; price: number }[] }) => {
+  return useMutation({
+    mutationFn: async (arg: {
+      ledger: Principal;
+      orders: { kind: 'ask' | 'bid'; volume: number; price: number }[];
+    }) => {
       const text = arg.orders.map(v => `${v.kind}:${v.volume}:${v.price}`).join(';');
       const raw = new TextEncoder().encode(text);
 
       const nextSessionTimestamp = Number((await auction.nextSession()).timestamp);
       const data = await Promise.all([encryptWithVetKD(identity, raw), encryptIbe(raw, nextSessionTimestamp)]);
-      return auction.manageDarkOrderBooks([[arg.ledger, [data]]], []);
+      const encBook: [Uint8Array, Uint8Array] = data as any;
+      return auction.manageDarkOrderBooks([[arg.ledger, encBook]], null);
     },
-    {
-      onSuccess: res => {
-        if ('Err' in res) {
-          enqueueSnackbar(`Failed to set dark order book: ${JSON.stringify(res.Err, bigIntReplacer)}` as any, {
-            variant: 'error',
-          });
-        } else {
-          queryClient.invalidateQueries('auctionQuery');
-          enqueueSnackbar(`Dark order book set successfully`, { variant: 'success' });
-        }
-      },
-      onError: err => {
-        enqueueSnackbar(`Failed to set dark order book: ${err}`, { variant: 'error' });
-      },
+    onSuccess: res => {
+      if (res.__kind__ === 'Err') {
+        enqueueSnackbar(`Failed to set dark order book: ${JSON.stringify(res.Err, bigIntReplacer)}` as any, {
+          variant: 'error',
+        });
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['auctionQuery'] });
+        enqueueSnackbar(`Dark order book set successfully`, { variant: 'success' });
+      }
     },
-  );
+    onError: err => {
+      enqueueSnackbar(`Failed to set dark order book: ${err}`, { variant: 'error' });
+    },
+  });
 };
 
 export const useDeleteDarkOrderBook = () => {
@@ -688,14 +677,15 @@ export const useDeleteDarkOrderBook = () => {
   const queryClient = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();
 
-  return useMutation((ledger: Principal) => auction.manageDarkOrderBooks([[ledger, []]], []), {
+  return useMutation({
+    mutationFn: (ledger: Principal) => auction.manageDarkOrderBooks([[ledger, null]], null),
     onSuccess: res => {
-      if ('Err' in res) {
+      if (res.__kind__ === 'Err') {
         enqueueSnackbar(`Failed to remove dark order book: ${JSON.stringify(res.Err, bigIntReplacer)}` as any, {
           variant: 'error',
         });
       } else {
-        queryClient.invalidateQueries('auctionQuery');
+        queryClient.invalidateQueries({ queryKey: ['auctionQuery'] });
         enqueueSnackbar(`Dark order book removed`, { variant: 'success' });
       }
     },
