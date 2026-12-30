@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "mopsTomlDepsHash": "b437cfeda94dfd7ceac49d3ff3a5987a8ed91af2f4df360a774fb4065997ab2c",
+  "mopsTomlDepsHash": "90d7056e0057c461068993ffa0fafa139f79a6e3cb62ab3af1d6d6e74e62502a",
   "deps": {
     "auction": "3.1.0",
     "bench-helper": "0.0.4",
@@ -12,7 +12,7 @@
     "promtracker": "1.0.2",
     "safe-financial-math": "https://github.com/research-ag/safe-financial-math#main@ff39c577fb7574f94f8250a3320e8840bef1ef63",
     "sha2": "0.3.0",
-    "token-handler": "https://github.com/research-ag/token-handler#04fedaeaa56534d5e565ff47fab93d8b22f6df33"
+    "token-handler": "https://github.com/research-ag/token-handler#f4f49c2256192d7fad6d80e4e936d360bd7eae9f"
   },
   "graph": {
     "auction@3.1.0": {
@@ -59,8 +59,8 @@
       "hash": "97e4ab398a6c68557b78b6e4002dc204298ac6d39b1541b9f546f061a8ea0d63"
     },
     "token-handler": {
-      "resolved": "04fedaeaa56534d5e565ff47fab93d8b22f6df33",
-      "hash": "f4fa98ad7fc4f1ef2acf2cc337fcd0bd8be6253031a93ff37e025b81e7b93852"
+      "resolved": "f4f49c2256192d7fad6d80e4e936d360bd7eae9f",
+      "hash": "b251b403731289c4098e6e0cc5a2b906c22f6d1b56eafebd101fc9a6c5b5bc91"
     }
   },
   "hashes": {
