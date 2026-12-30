@@ -18,6 +18,7 @@ import {
   idlFactory as A_IDL,
   init as aInit,
 } from '../frontend/src/bindings/declarations/icrc1_auction.did.js';
+import { AdminService, adminIdl } from './admin_api';
 
 // BTC withdrawals with the DFINITY ICRC-1 ledger at the mainnet id of the ckBTC ledger,
 // and a ckBTC minter mock (test/mocks/ckbtc_minter_mock.mo).
@@ -180,5 +181,55 @@ describe('BTC withdrawals', () => {
     expect(await auction.btc_withdraw({ to: 'bc1-confirmed', amount: 100_000n })).toHaveProperty('Ok');
     await runTimers(3);
     expect(await credit()).toEqual(before - 100_000n);
+  });
+
+  // the minter rejected the call, so nobody can tell whether it burned the tokens
+  const adminApi = () => {
+    const a = pic.createActor<AdminService>({ idlFactory: adminIdl, canisterId: auctionPrincipal });
+    a.setIdentity(admin);
+    return a;
+  };
+
+  test('should not refund a withdrawal the minter may have executed', async () => {
+    const before = await credit();
+    await expect(auction.btc_withdraw({ to: 'bc1-answer-lost', amount: 100_000n })).rejects.toThrow(/outcome unknown/);
+    // the minter burned the tokens (a burn has no fee): the credit stays deducted
+    expect(await held()).toEqual(before - 100_000n + FEE);
+    expect(await credit()).toEqual(before - 100_000n);
+
+    const [[id, withdrawal]] = await adminApi().queryUnresolvedDirectWithdrawals();
+    expect(withdrawal).toEqual({
+      user: user.getPrincipal(),
+      destination: { btcDirect: 'bc1-answer-lost' },
+      amount: 100_000n,
+      refund: 100_000n - FEE,
+    });
+    expect(await adminApi().resolveDirectWithdrawal(id, true, [])).toEqual(true);
+    expect(await adminApi().resolveDirectWithdrawal(id, false, [])).toEqual(false);
+    expect(await adminApi().queryUnresolvedDirectWithdrawals()).toEqual([]);
+    expect(await credit()).toEqual(before - 100_000n);
+  });
+
+  test('should return the credit once a withdrawal is settled as not executed', async () => {
+    const before = await credit();
+    await expect(auction.btc_withdraw({ to: 'bc1-rejected', amount: 100_000n })).rejects.toThrow(/outcome unknown/);
+    expect(await credit()).toEqual(before - 100_000n);
+
+    const [[id]] = await adminApi().queryUnresolvedDirectWithdrawals();
+    expect(await adminApi().resolveDirectWithdrawal(id, false, [])).toEqual(true);
+    // the approval was paid
+    expect(await credit()).toEqual(before - FEE);
+    expect(await held()).toEqual(before - FEE);
+  });
+
+  test('should refund at once when the minter did not run the call', async () => {
+    const before = await credit();
+    await pic.stopCanister({ canisterId: CKBTC_MINTER, sender: controller.getPrincipal() });
+    expect(await auction.btc_withdraw({ to: 'bc1-confirmed', amount: 100_000n })).toHaveProperty(
+      'Err.TemporarilyUnavailable',
+    );
+    expect(await credit()).toEqual(before - FEE);
+    expect(await held()).toEqual(before - FEE);
+    expect(await adminApi().queryUnresolvedDirectWithdrawals()).toEqual([]);
   });
 });

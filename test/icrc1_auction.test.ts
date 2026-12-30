@@ -431,6 +431,10 @@ describe('ICRC1 Auction', () => {
         s => call('update', 'resumeTokenHandlerTransfers', [IDL.Principal], [ledger1Principal])(s),
       ],
       ['unfreezeTokenHandler', s => call('update', 'unfreezeTokenHandler', [IDL.Principal], [ledger1Principal])(s)],
+      [
+        'resolveDirectWithdrawal',
+        s => call('update', 'resolveDirectWithdrawal', [IDL.Nat, IDL.Bool, IDL.Opt(IDL.Nat64)], [0n, false, []])(s),
+      ],
       ['addAdmin', s => call('update', 'addAdmin', [IDL.Principal], [user.getPrincipal()])(s)],
       ['removeAdmin', s => call('update', 'removeAdmin', [IDL.Principal], [admin.getPrincipal()])(s)],
     ];

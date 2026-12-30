@@ -647,6 +647,24 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
   // to the auction's main account, so the user is credited when the minter reports the reimbursement
   let pendingBtcWithdrawals = Map.empty<Nat64, Principal>();
 
+  // BTC and cycles withdrawals whose outcome is unknown: the minter or the cycles ledger rejected a call that may have
+  // been executed. The credit stays deducted until an admin settles them; `refund` is the credit returned if not executed
+  type DirectWithdrawal = {
+    user : Principal;
+    assetId : Auction.AssetId;
+    destination : WithdrawalDestination;
+    amount : Nat;
+    refund : Nat;
+  };
+  let unresolvedDirectWithdrawals = Map.empty<Nat, DirectWithdrawal>();
+  var nextDirectWithdrawalId = 0;
+
+  func addUnresolvedDirectWithdrawal(w : DirectWithdrawal) {
+    Map.add(unresolvedDirectWithdrawals, Nat.compare, nextDirectWithdrawalId, w);
+    nextDirectWithdrawalId += 1;
+  };
+  renderer.addValue(PT.newValue("unresolved_direct_withdrawals", [], func() = Map.size(unresolvedDirectWithdrawals)));
+
   public shared query ({ caller }) func btc_depositAddress(p : ?Principal) : async Text {
     let ?_ = getAssetId(CKBTC_LEDGER_PRINCIPAL) else throw Error.reject("BTC is not supported");
     btcHandler.calculateDepositAddress(Option.get(p, caller));
@@ -681,9 +699,17 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
         case (x) x;
       };
     } catch (err) {
-      // a rejected call did not withdraw anything: return the credit before passing the error on
-      rollbackCredit(0);
-      throw err;
+      // the minter may have burned the tokens: the credit stays deducted until an admin settles the withdrawal
+      doneCallback();
+      addUnresolvedDirectWithdrawal({
+        user = caller;
+        assetId = ckbtcAssetId;
+        destination = #btcDirect(args.to);
+        amount = args.amount;
+        // the approval was paid
+        refund = args.amount - TokenHandler.ledgerFee(handler) : Nat;
+      });
+      throw Error.reject("BTC withdrawal outcome unknown: " # Error.message(err));
     };
     switch (withdrawalResult) {
       case (#Err err) {
@@ -720,8 +746,22 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     let withdrawalResult = try {
       await tcyclesLedger.withdraw({ to = args.to; amount; from_subaccount = null; created_at_time = null });
     } catch (err) {
-      // a rejected call did not withdraw anything: return the credit before passing the error on
-      rollbackCredit(0);
+      switch (TokenHandler.classifyCallError(err)) {
+        // the cycles ledger did not run the call: return the credit before passing the error on
+        case (#notCalled) rollbackCredit(0);
+        // it may have sent the cycles: the credit stays deducted until an admin settles the withdrawal
+        case (#unknown _) {
+          doneCallback();
+          addUnresolvedDirectWithdrawal({
+            user = caller;
+            assetId = cyclesAssetId;
+            destination = #cyclesDirect(args.to);
+            amount = args.amount;
+            refund = args.amount;
+          });
+          throw Error.reject("Cycles withdrawal outcome unknown: " # Error.message(err));
+        };
+      };
       throw err;
     };
     switch (withdrawalResult) {
@@ -741,6 +781,25 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
         #Ok({ txid; amount });
       };
     };
+  };
+
+  public query func queryUnresolvedDirectWithdrawals() : async [(Nat, DirectWithdrawal)] {
+    Map.entries(unresolvedDirectWithdrawals) |> Iter.toArray(_);
+  };
+
+  // settles a BTC or cycles withdrawal whose outcome was unknown, after an admin looked it up. One that was not
+  // executed returns its credit. For an executed BTC withdrawal, the block index of the burn lets the timer credit a
+  // later reimbursement by the minter
+  public shared ({ caller }) func resolveDirectWithdrawal(id : Nat, executed : Bool, btcBlockIndex : ?Nat64) : async Bool {
+    await* assertAdminAccess(caller);
+    let ?w = Map.take(unresolvedDirectWithdrawals, Nat.compare, id) else return false;
+    if (not executed) {
+      ignore auction.appendCredit(w.user, w.assetId, w.refund);
+    } else switch (w.destination, btcBlockIndex) {
+      case (#btcDirect _, ?blockIndex) Map.add(pendingBtcWithdrawals, Nat64.compare, blockIndex, w.user);
+      case (_) {};
+    };
+    true;
   };
 
   public shared query func getQuoteLedger() : async Principal {

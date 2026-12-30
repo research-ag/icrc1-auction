@@ -177,7 +177,8 @@ module {
       #ok();
     };
 
-    // returns the result and the ledger fee spent on it: the approval fee is spent even if the minter refuses
+    // returns the result and the ledger fee spent on it: the approval fee is spent even if the minter refuses.
+    // Throws if the minter may have executed the withdrawal although its call failed
     public func withdraw(address : Text, amount : Nat, ledgerFee : Nat) : async* (
       {
         #Ok : { block_index : Nat64 };
@@ -189,16 +190,21 @@ module {
         return (#Err(#GenericError({ error_code = 0; error_message = "Amount is too low" })), 0);
       };
       let allowanceAmount = Int.abs(amount - ledgerFee); // take allowance creation fee into account
-      let approveRes = await ckbtcLedger.icrc2_approve({
-        from_subaccount = null;
-        amount = allowanceAmount;
-        spender = { owner = minter.principal; subaccount = null };
-        fee = ?ledgerFee;
-        expected_allowance = null;
-        created_at_time = null;
-        expires_at = null;
-        memo = null;
-      });
+      // an approval alone moves no tokens: a failed call is a refusal
+      let approveRes = try {
+        await ckbtcLedger.icrc2_approve({
+          from_subaccount = null;
+          amount = allowanceAmount;
+          spender = { owner = minter.principal; subaccount = null };
+          fee = ?ledgerFee;
+          expected_allowance = null;
+          created_at_time = null;
+          expires_at = null;
+          memo = null;
+        });
+      } catch (err) {
+        return (#Err(#TemporarilyUnavailable(Error.message(err))), 0);
+      };
       switch (approveRes) {
         case (#Err err) (#Err(err), 0);
         case (#Ok _) {
@@ -209,7 +215,11 @@ module {
               from_subaccount = null;
             });
           } catch (err) {
-            #Err(#TemporarilyUnavailable(Error.message(err)));
+            switch (TokenHandler.classifyCallError(err)) {
+              case (#notCalled) #Err(#TemporarilyUnavailable(Error.message(err)));
+              // the minter may have burned the tokens: the caller must not refund
+              case (#unknown _) throw err;
+            };
           };
           (res, ledgerFee);
         };

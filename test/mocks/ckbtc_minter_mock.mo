@@ -1,3 +1,4 @@
+import Error "mo:core/Error";
 import Map "mo:core/Map";
 import Nat64 "mo:core/Nat64";
 import Prim "mo:prim";
@@ -9,6 +10,8 @@ import Text "mo:core/Text";
 // retrieve_btc_with_approval refuses addresses that don't start with "bc1". Otherwise it burns the amount from the
 // approval; for "bc1-tainted" it cancels the withdrawal and mints the amount back to the source account, like the minter
 // does for a tainted destination. retrieve_btc_status_v2 reports Reimbursed for those, Confirmed for the others.
+// The caller can't tell whether the withdrawal was executed: "bc1-answer-lost" burns and then rejects, "bc1-rejected"
+// rejects without burning.
 persistent actor Minter {
   type Utxo = { outpoint : { txid : [Nat8]; vout : Nat32 }; value : Nat64; height : Nat32 };
   type Account = { owner : Principal; subaccount : ?Blob };
@@ -63,6 +66,7 @@ persistent actor Minter {
     #Err : { #MalformedAddress : Text; #TemporarilyUnavailable : Text };
   } {
     if (not Text.startsWith(args.address, #text "bc1")) return #Err(#MalformedAddress(args.address));
+    if (args.address == "bc1-rejected") throw Error.reject("the minter failed");
     let source = { owner = caller; subaccount = args.from_subaccount };
     let #Ok burnBlock = await ckbtcLedger.icrc2_transfer_from({
       spender_subaccount = null;
@@ -74,6 +78,7 @@ persistent actor Minter {
       created_at_time = null;
     }) else return #Err(#TemporarilyUnavailable("burn failed"));
     let blockIndex = Prim.natToNat64(burnBlock);
+    if (args.address == "bc1-answer-lost") throw Error.reject("the answer was lost");
     if (args.address == "bc1-tainted") {
       let #Ok mintBlock = await ckbtcLedger.icrc1_transfer({
         from_subaccount = null;

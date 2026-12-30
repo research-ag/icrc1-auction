@@ -1,5 +1,6 @@
 import Array "mo:core/Array";
 import Blob "mo:core/Blob";
+import Error "mo:core/Error";
 import Map "mo:core/Map";
 import Nat8 "mo:core/Nat8";
 import Option "mo:core/Option";
@@ -108,6 +109,10 @@ persistent actor class CyclesLedger(symbol_ : ?Text, decimals_ : ?Nat8) = self {
   public shared func icrc1_balance_of(account : AccountRefOpt) : async Nat = getBalance(account);
   // =============================================== ICRC1 API ===============================================
 
+  // test hook for the next withdrawal: #executed sends the cycles and then rejects, #notExecuted rejects without sending
+  // them. Either way the caller can't tell whether the cycles were sent. Without it every withdrawal fails
+  transient var nextWithdrawFails : ?{ #executed; #notExecuted } = null;
+
   public shared ({ caller }) func withdraw(args : { to : Principal; amount : Nat; from_subaccount : ?Blob; created_at_time : ?Nat64 }) : async {
     #Ok : Nat;
     #Err : {
@@ -121,8 +126,12 @@ persistent actor class CyclesLedger(symbol_ : ?Text, decimals_ : ?Nat8) = self {
   } {
     let ?fromAcc = accounts.get(accRefOrder, { owner = caller; subaccount = Option.get(args.from_subaccount, zeroSubaccount) }) else return #Err(#InsufficientFunds({ balance = 0 }));
     if (fromAcc.balance < args.amount + fee) return #Err(#InsufficientFunds({ balance = fromAcc.balance }));
+    let failure = nextWithdrawFails;
+    nextWithdrawFails := null;
+    if (failure == ?#notExecuted) throw Error.reject("the withdrawal failed");
     fromAcc.balance -= args.amount + fee;
     txIndex += 1;
+    if (failure == ?#executed) throw Error.reject("the answer was lost");
     let refund = if (args.amount > fee) { args.amount - fee : Nat } else 0;
     fromAcc.balance += refund;
     if (refund > 0) txIndex += 1;
@@ -137,6 +146,9 @@ persistent actor class CyclesLedger(symbol_ : ?Text, decimals_ : ?Nat8) = self {
   };
   public shared func updateFee(newFee : Nat) : async () {
     fee := newFee;
+  };
+  public shared func failNextWithdraw(failure : ?{ #executed; #notExecuted }) : async () {
+    nextWithdrawFails := failure;
   };
   // =============================================== CUSTOM API ==============================================
 };

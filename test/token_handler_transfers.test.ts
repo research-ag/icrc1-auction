@@ -16,55 +16,7 @@ import {
   init as aInit,
 } from '../frontend/src/bindings/declarations/icrc1_auction.did.js';
 import { idlFactory as C_IDL, init as cInit } from '../frontend/src/bindings/declarations/crypto.did.js';
-
-// the admin functions for token-handler transfers are not in the public did
-type Account = { owner: Principal; subaccount: [] | [Uint8Array] };
-type Transfer = {
-  kind:
-    | { withdrawal: { p: [] | [Principal]; to: Account; creditAmount: bigint } }
-    | { consolidation: { p: Principal } }
-    | { allowanceDeposit: { p: Principal; creditAmount: bigint } };
-};
-type RetryResult =
-  | { Ok: { executedNow: bigint } | { executedBefore: bigint } }
-  | { Err: { RetriesNotAllowed: null } | { NotFound: null } | { NotRepeatable: null } | { StillUnknown: string } };
-interface AdminService {
-  queryTokenHandlerUnresolvedTransfers: (ledger: Principal) => Promise<[bigint, Transfer][]>;
-  resolveTokenHandlerTransfer: (ledger: Principal, id: bigint, executed: boolean) => Promise<boolean>;
-  retryTokenHandlerTransfer: (ledger: Principal, id: bigint) => Promise<RetryResult>;
-  allowTokenHandlerRetries: (ledger: Principal, allowed: boolean) => Promise<undefined>;
-  isTokenHandlerTransfersPaused: (ledger: Principal) => Promise<boolean>;
-  isTokenHandlerFrozen: (ledger: Principal) => Promise<boolean>;
-  resumeTokenHandlerTransfers: (ledger: Principal) => Promise<undefined>;
-}
-const adminIdl: IDL.InterfaceFactory = ({ IDL }) => {
-  const Account = IDL.Record({ owner: IDL.Principal, subaccount: IDL.Opt(IDL.Vec(IDL.Nat8)) });
-  const Transfer = IDL.Record({
-    kind: IDL.Variant({
-      withdrawal: IDL.Record({ p: IDL.Opt(IDL.Principal), to: Account, creditAmount: IDL.Nat }),
-      consolidation: IDL.Record({ p: IDL.Principal }),
-      allowanceDeposit: IDL.Record({ p: IDL.Principal, creditAmount: IDL.Nat }),
-    }),
-  });
-  const RetryResult = IDL.Variant({
-    Ok: IDL.Variant({ executedNow: IDL.Nat, executedBefore: IDL.Nat }),
-    Err: IDL.Variant({
-      RetriesNotAllowed: IDL.Null,
-      NotFound: IDL.Null,
-      NotRepeatable: IDL.Null,
-      StillUnknown: IDL.Text,
-    }),
-  });
-  return IDL.Service({
-    queryTokenHandlerUnresolvedTransfers: IDL.Func([IDL.Principal], [IDL.Vec(IDL.Tuple(IDL.Nat, Transfer))], ['query']),
-    resolveTokenHandlerTransfer: IDL.Func([IDL.Principal, IDL.Nat, IDL.Bool], [IDL.Bool], []),
-    retryTokenHandlerTransfer: IDL.Func([IDL.Principal, IDL.Nat], [RetryResult], []),
-    allowTokenHandlerRetries: IDL.Func([IDL.Principal, IDL.Bool], [], []),
-    isTokenHandlerTransfersPaused: IDL.Func([IDL.Principal], [IDL.Bool], ['query']),
-    isTokenHandlerFrozen: IDL.Func([IDL.Principal], [IDL.Bool], ['query']),
-    resumeTokenHandlerTransfers: IDL.Func([IDL.Principal], [], []),
-  });
-};
+import { AdminService, adminIdl } from './admin_api';
 
 // Transfers whose outcome is unknown: the ledger rejected the call, so nobody can tell whether the tokens moved.
 // token-handler keeps such a transfer until an admin settles it; the user's credit must follow the decision.

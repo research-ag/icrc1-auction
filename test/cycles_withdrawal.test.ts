@@ -15,6 +15,7 @@ import {
   idlFactory as A_IDL,
   init as aInit,
 } from '../frontend/src/bindings/declarations/icrc1_auction.did.js';
+import { AdminService, adminIdl } from './admin_api';
 
 // Cycles withdrawals with a cycles ledger mock (test/mocks/cycles_ledger_mock.mo) at the mainnet id of the cycles ledger.
 // Its `withdraw` fails to deliver the cycles and charges like the cycles ledger: two fees, or everything below that.
@@ -104,5 +105,63 @@ describe('Cycles withdrawals', () => {
     // 1T cost two fees, 150M (below two fees) was kept completely
     expect(await held()).toEqual(10_000_000_000_000n - FEE - 2n * FEE - 150_000_000n);
     expect(await credit()).toEqual(await held());
+  });
+
+  // the cycles ledger rejected the call, so nobody can tell whether it sent the cycles
+  const adminApi = () => {
+    const a = pic.createActor<AdminService>({ idlFactory: adminIdl, canisterId: auctionPrincipal });
+    a.setIdentity(admin);
+    return a;
+  };
+  const failNextWithdraw = (failure: 'executed' | 'notExecuted') =>
+    pic.updateCall({
+      canisterId: TCYCLES_LEDGER,
+      method: 'failNextWithdraw',
+      arg: IDL.encode([IDL.Opt(IDL.Variant({ executed: IDL.Null, notExecuted: IDL.Null }))], [[{ [failure]: null }]]),
+      sender: controller.getPrincipal(),
+    });
+  const target = Principal.fromText('aaaaa-aa');
+  const amount = 1_000_000_000_000n;
+
+  test('should not refund a withdrawal the cycles ledger may have executed', async () => {
+    const before = await credit();
+    await failNextWithdraw('executed');
+    await expect(auction.cycles_withdraw({ to: target, amount })).rejects.toThrow(/outcome unknown/);
+    // the cycles were sent: the credit stays deducted
+    expect(await held()).toEqual(before - amount);
+    expect(await credit()).toEqual(before - amount);
+
+    const [[id, withdrawal]] = await adminApi().queryUnresolvedDirectWithdrawals();
+    expect(withdrawal).toEqual({
+      user: user.getPrincipal(),
+      destination: { cyclesDirect: target },
+      amount,
+      refund: amount,
+    });
+    expect(await adminApi().resolveDirectWithdrawal(id, true, [])).toEqual(true);
+    expect(await adminApi().queryUnresolvedDirectWithdrawals()).toEqual([]);
+    expect(await credit()).toEqual(before - amount);
+  });
+
+  test('should return the credit once a withdrawal is settled as not executed', async () => {
+    const before = await credit();
+    await failNextWithdraw('notExecuted');
+    await expect(auction.cycles_withdraw({ to: target, amount })).rejects.toThrow(/outcome unknown/);
+    expect(await credit()).toEqual(before - amount);
+
+    const [[id]] = await adminApi().queryUnresolvedDirectWithdrawals();
+    expect(await adminApi().resolveDirectWithdrawal(id, false, [])).toEqual(true);
+    expect(await credit()).toEqual(before);
+    expect(await held()).toEqual(before);
+  });
+
+  test('should refund at once when the cycles ledger did not run the call', async () => {
+    const before = await credit();
+    await pic.stopCanister({ canisterId: TCYCLES_LEDGER, sender: controller.getPrincipal() });
+    await expect(auction.cycles_withdraw({ to: target, amount })).rejects.toThrow(/is stopped/);
+    await pic.startCanister({ canisterId: TCYCLES_LEDGER, sender: controller.getPrincipal() });
+    expect(await credit()).toEqual(before);
+    expect(await held()).toEqual(before);
+    expect(await adminApi().queryUnresolvedDirectWithdrawals()).toEqual([]);
   });
 });

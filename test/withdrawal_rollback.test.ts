@@ -107,9 +107,10 @@ describe('Direct withdrawals with rejected external calls', () => {
     await deposit(CKBTC_LEDGER, 1_000_000n);
     expect(await credit(CKBTC_LEDGER)).toEqual(1_000_000n);
 
-    await expect(
-      auction.btc_withdraw({ to: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', amount: 500_000n }),
-    ).rejects.toThrow();
+    // the approval failed, so no tokens can have moved: a refusal, not an unknown outcome
+    expect(
+      await auction.btc_withdraw({ to: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', amount: 500_000n }),
+    ).toHaveProperty('Err.TemporarilyUnavailable');
 
     expect(await credit(CKBTC_LEDGER)).toEqual(1_000_000n);
   });
