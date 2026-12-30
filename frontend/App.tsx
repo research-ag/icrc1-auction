@@ -1,4 +1,4 @@
-import { QueryClientProvider } from 'react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { CssVarsProvider } from '@mui/joy/styles';
 import { SnackbarProvider } from 'notistack';
 import CssBaseline from '@mui/joy/CssBaseline';

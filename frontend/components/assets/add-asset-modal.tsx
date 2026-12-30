@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { Controller, SubmitHandler, useForm, useFormState } from 'react-hook-form';
+import { Controller, Resolver, SubmitHandler, useForm, useFormState } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z as zod } from 'zod';
 import { Box, Button, FormControl, FormLabel, Input, Modal, ModalClose, ModalDialog, Typography } from '@mui/joy';
@@ -45,13 +45,14 @@ const AddAssetModal = ({ isOpen, onClose }: AddModalProps) => {
     reset: resetForm,
   } = useForm<AddFormValues>({
     defaultValues,
-    resolver: zodResolver(schema),
+    // the schema validates the raw input strings, form values are typed by their meaning (pre-existing mismatch)
+    resolver: zodResolver(schema) as unknown as Resolver<AddFormValues>,
     mode: 'onChange',
   });
 
   const { isDirty, isValid } = useFormState({ control });
 
-  const { mutate: addAsset, error, isLoading, reset: resetApi } = useAddAsset();
+  const { mutate: addAsset, error, isPending: isLoading, reset: resetApi } = useAddAsset();
 
   const submit: SubmitHandler<AddFormValues> = data => {
     addAsset(

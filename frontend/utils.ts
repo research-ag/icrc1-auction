@@ -83,3 +83,14 @@ export const displayWithDecimals = (
   }
   return res;
 };
+
+export const subaccountToText = (subaccount: Uint8Array | null | undefined) => {
+  if (!subaccount) return '';
+  return (
+    '[0x' +
+    Array.from(subaccount)
+      .map(x => (x < 16 ? '0' : '') + x.toString(16))
+      .join(' ') +
+    ']'
+  );
+};

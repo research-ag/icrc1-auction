@@ -1,7 +1,6 @@
+import { LightMode as LightModeIcon, DarkMode as DarkModeIcon } from '@mui/icons-material';
 import { IconButton, useColorScheme } from '@mui/joy';
 import { SxProps } from '@mui/joy/styles/types';
-import LightModeIcon from '@mui/icons-material/LightMode';
-import DarkModeIcon from '@mui/icons-material/DarkMode';
 
 interface ThemeButtonProps {
   sx?: SxProps;

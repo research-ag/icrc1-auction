@@ -1,7 +1,6 @@
+import { ContentCopy as ContentCopyIcon, Refresh as RefreshIcon } from '@mui/icons-material';
 import { useRef, useState } from 'react';
 import { Box, Typography, Tooltip } from '@mui/joy';
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import RefreshIcon from '@mui/icons-material/Refresh';
 
 interface InfoItemProps {
   label?: string;

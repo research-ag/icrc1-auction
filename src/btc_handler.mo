@@ -1,7 +1,10 @@
-import Int "mo:base/Int";
-import Nat64 "mo:base/Nat64";
-import Principal "mo:base/Principal";
-import R "mo:base/Result";
+import Array "mo:core/Array";
+import Error "mo:core/Error";
+import Int "mo:core/Int";
+import Nat "mo:core/Nat";
+import Nat64 "mo:core/Nat64";
+import Principal "mo:core/Principal";
+import R "mo:core/Result";
 
 import TokenHandler "mo:token-handler";
 import CkBtcAddress "mo:ckbtc-address";
@@ -165,43 +168,60 @@ module {
       switch (resp) {
         case (#Err err) return #err(err);
         case (#Ok utxos) {
-          for (utxo in utxos.vals()) {
-            switch (utxo) {
-              case (#Minted _) {};
-              case (_) return #err(#NotMinted);
-            };
+          // credit what was minted, even if other UTXOs of the batch were not
+          if (utxos.size() > 0 and not utxos.any(func(u) = switch (u) { case (#Minted _) true; case (_) false })) {
+            return #err(#NotMinted);
           };
         };
       };
       #ok();
     };
 
-    public func withdraw(address : Text, amount : Nat, ledgerFee : Nat) : async* {
-      #Ok : { block_index : Nat64 };
-      #Err : ApproveError or RetrieveBtcWithApprovalError;
-    } {
+    // returns the result and the ledger fee spent on it: the approval fee is spent even if the minter refuses.
+    // Throws if the minter may have executed the withdrawal although its call failed
+    public func withdraw(address : Text, amount : Nat, ledgerFee : Nat) : async* (
+      {
+        #Ok : { block_index : Nat64 };
+        #Err : ApproveError or RetrieveBtcWithApprovalError;
+      },
+      spentFee : Nat,
+    ) {
       if (amount < ledgerFee * 2) {
-        return #Err(#GenericError({ error_code = 0; error_message = "Amount is too low" }));
+        return (#Err(#GenericError({ error_code = 0; error_message = "Amount is too low" })), 0);
       };
       let allowanceAmount = Int.abs(amount - ledgerFee); // take allowance creation fee into account
-      let approveRes = await ckbtcLedger.icrc2_approve({
-        from_subaccount = null;
-        amount = allowanceAmount;
-        spender = { owner = minter.principal; subaccount = null };
-        fee = ?ledgerFee;
-        expected_allowance = null;
-        created_at_time = null;
-        expires_at = null;
-        memo = null;
-      });
+      // an approval alone moves no tokens: a failed call is a refusal
+      let approveRes = try {
+        await ckbtcLedger.icrc2_approve({
+          from_subaccount = null;
+          amount = allowanceAmount;
+          spender = { owner = minter.principal; subaccount = null };
+          fee = ?ledgerFee;
+          expected_allowance = null;
+          created_at_time = null;
+          expires_at = null;
+          memo = null;
+        });
+      } catch (err) {
+        return (#Err(#TemporarilyUnavailable(Error.message(err))), 0);
+      };
       switch (approveRes) {
-        case (#Err err) #Err(err);
+        case (#Err err) (#Err(err), 0);
         case (#Ok _) {
-          await ckbtcMinter.retrieve_btc_with_approval({
-            address;
-            amount = Nat64.fromNat(allowanceAmount - ledgerFee);
-            from_subaccount = null;
-          });
+          let res = try {
+            await ckbtcMinter.retrieve_btc_with_approval({
+              address;
+              amount = Nat.toNat64(allowanceAmount - ledgerFee);
+              from_subaccount = null;
+            });
+          } catch (err) {
+            switch (TokenHandler.classifyCallError(err)) {
+              case (#notCalled) #Err(#TemporarilyUnavailable(Error.message(err)));
+              // the minter may have burned the tokens: the caller must not refund
+              case (#unknown _) throw err;
+            };
+          };
+          (res, ledgerFee);
         };
       };
     };
