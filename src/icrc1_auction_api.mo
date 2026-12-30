@@ -448,6 +448,8 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
         [
           PT.newValue("token_handler_locks", [], func() = TokenHandler.state(tokenHandler).users.locked),
           PT.newValue("token_handler_frozen", [], func() = if (TokenHandler.isFrozen(tokenHandler)) { 1 } else { 0 }),
+          PT.newValue("token_handler_unresolved_transfers", [], func() = TokenHandler.unresolvedTransfers(tokenHandler).size()),
+          PT.newValue("token_handler_transfers_paused", [], func() = if (TokenHandler.transfersPaused(tokenHandler)) { 1 } else { 0 }),
         ],
         [("asset_id", assets.at(assetId).symbol)],
       )
@@ -503,6 +505,17 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     ret.toArray();
   };
 
+  // moves the user's credit in token-handler to the auction credit, returns the amount
+  func sweepTokenHandlerCredit(p : Principal, assetId : Auction.AssetId) : Nat {
+    let assetInfo = assets.at(assetId);
+    let credit = TokenHandler.userCredit(assetInfo.handler, p);
+    if (credit > 0) {
+      assert TokenHandler.debitUser(assetInfo.handler, p, credit, getTokenHandlerContext(assetInfo.ledgerPrincipal));
+      ignore auction.appendCredit(p, assetId, credit);
+    };
+    credit;
+  };
+
   private func notify(p : Principal, assetId : Auction.AssetId) : async* ICRC84.NotifyResponse {
     let assetInfo = assets.at(assetId);
     let result = try {
@@ -512,11 +525,7 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
     };
     switch (result) {
       case (?(depositInc, creditInc)) {
-        let userCredit = TokenHandler.userCredit(assetInfo.handler, p);
-        if (userCredit > 0) {
-          let inc = Int.abs(userCredit);
-          assert TokenHandler.debitUser(assetInfo.handler, p, inc, getTokenHandlerContext(assetInfo.ledgerPrincipal));
-          ignore auction.appendCredit(p, assetId, inc);
+        if (sweepTokenHandlerCredit(p, assetId) > 0) {
           ignore auction.appendLoyaltyPoints(p, #wallet);
           #Ok({
             deposit_inc = depositInc;
@@ -545,14 +554,11 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       return #Err(#TransferError({ message = "Unsupported source account" }));
     };
     let assetInfo = assets.at(assetId);
+    // throws if the outcome is unknown: then the deposit is credited once an admin settles it as executed
     let res = await* TokenHandler.depositFromAllowance(assetInfo.handler, caller, args.from, args.amount, args.expected_fee, getTokenHandlerContext(args.token));
     switch (res) {
       case (#ok(creditInc, txid)) {
-        let userCredit = TokenHandler.userCredit(assetInfo.handler, caller);
-        if (userCredit > 0) {
-          let credited = Int.abs(userCredit);
-          assert TokenHandler.debitUser(assetInfo.handler, caller, credited, getTokenHandlerContext(assetInfo.ledgerPrincipal));
-          ignore auction.appendCredit(caller, assetId, credited);
+        if (sweepTokenHandlerCredit(caller, assetId) > 0) {
           ignore auction.appendLoyaltyPoints(caller, #wallet);
           #Ok({
             credit_inc = creditInc;
@@ -575,6 +581,8 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
           case (#InsufficientFunds _) #TransferError({
             message = "Insufficient funds";
           });
+          case (#TemporarilyUnavailable) #CallLedgerError({ message = "Try later" });
+          case (#GenericError { message }) #TransferError({ message });
           case (_) #TransferError({ message = "Unexpected error" });
         }
       );
@@ -601,7 +609,17 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
       case (#err _) return #Err(#InsufficientCredit({}));
       case (#ok(_, r, d)) (r, d);
     };
-    let res = await* TokenHandler.withdrawFromPool(handler, args.to, args.amount, args.expected_fee, getTokenHandlerContext(args.token));
+    let ctx = getTokenHandlerContext(args.token);
+    // withdraw from the user's credit in token-handler, not from the pool: a transfer with an unknown outcome then
+    // names its user, and settling it as not executed gives the credit back to that user
+    assert TokenHandler.creditUser(handler, caller, args.amount, ctx);
+    let res = try {
+      await* TokenHandler.withdrawFromCredit(handler, caller, args.to, args.amount, args.expected_fee, ctx);
+    } catch (err) {
+      // outcome unknown: the credit stays deducted until an admin settles the transfer
+      doneCallback();
+      throw err;
+    };
     switch (res) {
       case (#ok(txid, amount)) {
         doneCallback();
@@ -609,11 +627,14 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
         #Ok({ txid; amount });
       };
       case (#err err) {
-        rollbackCredit(0);
+        // nothing was sent: token-handler kept or gave back the credit. If a deposit of the user has swept it to the
+        // auction credit in the meantime, it is back already
+        if (TokenHandler.debitUser(handler, caller, args.amount, ctx)) rollbackCredit(0);
         switch (err) {
           case (#BadFee x) #Err(#BadFee(x));
           case (#TooLowQuantity) #Err(#AmountBelowMinimum({}));
           case (#CallIcrc1LedgerError) #Err(#CallLedgerError({ message = "Call error" }));
+          case (#GenericError { message }) #Err(#CallLedgerError({ message }));
           case (_) #Err(#CallLedgerError({ message = "Try later" }));
         };
       };
@@ -1219,6 +1240,86 @@ persistent actor class Icrc1AuctionAPI(quoteLedger_ : ?Principal, adminPrincipal
 
   public query func queryTokenHandlerJournal(ledger : Principal, limit : Nat, skip : Nat) : async [(Principal, TokenHandler.LogEvent)] {
     Journal.read(tokenHandlersJournal, ledger, limit, skip);
+  };
+
+  // transfers whose outcome is unknown: the ledger call failed after it may have moved the tokens
+  public query func queryTokenHandlerUnresolvedTransfers(ledger : Principal) : async [(Nat, TokenHandler.Transfer)] {
+    let ?assetId = getAssetId(ledger) else throw Error.reject("Unknown asset");
+    TokenHandler.unresolvedTransfers(assets.at(assetId).handler);
+  };
+
+  // the user who gets credit when an unresolved transfer is settled: a withdrawal that was not executed gives it back,
+  // an allowance deposit that was executed adds it
+  func creditedUser(handler : TokenHandler.TokenHandler, id : Nat, executed : Bool) : ?Principal {
+    for ((i, transfer) in TokenHandler.unresolvedTransfers(handler).values()) {
+      if (i == id) return switch (transfer.kind) {
+        case (#withdrawal w) if (executed) null else w.p;
+        case (#allowanceDeposit d) if (executed) ?d.p else null;
+        case (#consolidation _) null;
+      };
+    };
+    null;
+  };
+
+  // settles an unresolved transfer after an admin looked it up on the ledger (memo "token-handler:" with the id).
+  // A withdrawal that was not executed and an allowance deposit that was executed go to the user's credit
+  public shared ({ caller }) func resolveTokenHandlerTransfer(ledger : Principal, id : Nat, executed : Bool) : async Bool {
+    await* assertAdminAccess(caller);
+    let ?assetId = getAssetId(ledger) else throw Error.reject("Unknown asset");
+    let handler = assets.at(assetId).handler;
+    let user = creditedUser(handler, id, executed);
+    if (not TokenHandler.resolveTransfer(handler, id, executed, getTokenHandlerContext(ledger))) return false;
+    switch (user) {
+      case (?p) ignore sweepTokenHandlerCredit(p, assetId);
+      case (null) {};
+    };
+    true;
+  };
+
+  // sends an unresolved transfer again; the ledger reports a duplicate if the first request was executed
+  public shared ({ caller }) func retryTokenHandlerTransfer(ledger : Principal, id : Nat) : async UpperResult<TokenHandler.RetrySuccess, TokenHandler.RetryError> {
+    await* assertAdminAccess(caller);
+    let ?assetId = getAssetId(ledger) else throw Error.reject("Unknown asset");
+    let handler = assets.at(assetId).handler;
+    // a successful retry settles the transfer as executed
+    let user = creditedUser(handler, id, true);
+    let res = await* TokenHandler.retryTransfer(handler, id, getTokenHandlerContext(ledger));
+    switch (res, user) {
+      case (#ok _, ?p) ignore sweepTokenHandlerCredit(p, assetId);
+      case (_) {};
+    };
+    R.toUpper(res);
+  };
+
+  // retries rely on the ledger's duplicate detection (memo and created_at_time): allow them only for such ledgers
+  public shared ({ caller }) func allowTokenHandlerRetries(ledger : Principal, allowed : Bool) : async () {
+    await* assertAdminAccess(caller);
+    let ?assetId = getAssetId(ledger) else throw Error.reject("Unknown asset");
+    TokenHandler.allowRetries(assets.at(assetId).handler, allowed);
+  };
+
+  public query func areTokenHandlerRetriesAllowed(ledger : Principal) : async Bool {
+    let ?assetId = getAssetId(ledger) else throw Error.reject("Unknown asset");
+    TokenHandler.retriesAllowed(assets.at(assetId).handler);
+  };
+
+  // transfers pause after three unknown outcomes in a row and resume when the ledger executes one
+  public query func isTokenHandlerTransfersPaused(ledger : Principal) : async Bool {
+    let ?assetId = getAssetId(ledger) else throw Error.reject("Unknown asset");
+    TokenHandler.transfersPaused(assets.at(assetId).handler);
+  };
+
+  public shared ({ caller }) func resumeTokenHandlerTransfers(ledger : Principal) : async () {
+    await* assertAdminAccess(caller);
+    let ?assetId = getAssetId(ledger) else throw Error.reject("Unknown asset");
+    TokenHandler.resumeTransfers(assets.at(assetId).handler);
+  };
+
+  // after the reason was investigated; returns false and stays frozen if the books still don't match
+  public shared ({ caller }) func unfreezeTokenHandler(ledger : Principal) : async Bool {
+    await* assertAdminAccess(caller);
+    let ?assetId = getAssetId(ledger) else throw Error.reject("Unknown asset");
+    TokenHandler.unfreeze(assets.at(assetId).handler, getTokenHandlerContext(ledger));
   };
 
   public shared ({ caller }) func registerAsset(ledger : Principal, minAskVolume : Nat) : async UpperResult<Nat, RegisterAssetError> {

@@ -408,6 +408,29 @@ describe('ICRC1 Auction', () => {
       ['queryOrderBook', s => call('query', 'queryOrderBook', [IDL.Principal], [ledger1Principal])(s)],
       ['setConsolidationTimerEnabled', s => call('update', 'setConsolidationTimerEnabled', [IDL.Bool], [false])(s)],
       ['restartAuctionTimer', s => call('update', 'restartAuctionTimer', [], [])(s)],
+      [
+        'resolveTokenHandlerTransfer',
+        s =>
+          call(
+            'update',
+            'resolveTokenHandlerTransfer',
+            [IDL.Principal, IDL.Nat, IDL.Bool],
+            [ledger1Principal, 0n, false],
+          )(s),
+      ],
+      [
+        'retryTokenHandlerTransfer',
+        s => call('update', 'retryTokenHandlerTransfer', [IDL.Principal, IDL.Nat], [ledger1Principal, 0n])(s),
+      ],
+      [
+        'allowTokenHandlerRetries',
+        s => call('update', 'allowTokenHandlerRetries', [IDL.Principal, IDL.Bool], [ledger1Principal, true])(s),
+      ],
+      [
+        'resumeTokenHandlerTransfers',
+        s => call('update', 'resumeTokenHandlerTransfers', [IDL.Principal], [ledger1Principal])(s),
+      ],
+      ['unfreezeTokenHandler', s => call('update', 'unfreezeTokenHandler', [IDL.Principal], [ledger1Principal])(s)],
       ['addAdmin', s => call('update', 'addAdmin', [IDL.Principal], [user.getPrincipal()])(s)],
       ['removeAdmin', s => call('update', 'removeAdmin', [IDL.Principal], [admin.getPrincipal()])(s)],
     ];

@@ -1,5 +1,6 @@
 import Array "mo:core/Array";
 import Blob "mo:core/Blob";
+import Error "mo:core/Error";
 import Map "mo:core/Map";
 import Nat8 "mo:core/Nat8";
 import Option "mo:core/Option";
@@ -16,6 +17,15 @@ persistent actor class ICRC1Ledger(symbol_ : ?Text, decimals_ : ?Nat8) = self {
   public type AccountRef = { owner : Principal; subaccount : Subaccount };
   public type TransferArgs = {
     from_subaccount : ?Subaccount;
+    to : AccountRefOpt;
+    amount : Nat;
+    fee : ?Nat;
+    memo : ?Blob;
+    created_at_time : ?Nat64;
+  };
+  public type TransferFromArgs = {
+    spender_subaccount : ?Subaccount;
+    from : AccountRefOpt;
     to : AccountRefOpt;
     amount : Nat;
     fee : ?Nat;
@@ -56,34 +66,63 @@ persistent actor class ICRC1Ledger(symbol_ : ?Text, decimals_ : ?Nat8) = self {
     case (?acc) acc.balance;
   };
 
-  // =============================================== ICRC1 API ===============================================
-  // Define a function to transfer funds between accounts
-  public shared ({ caller }) func icrc1_transfer(args : TransferArgs) : async ({
+  // test hook for the next transfer: #executed moves the tokens and then rejects, #notExecuted rejects without moving
+  // them. Either way the caller can't tell whether the tokens moved
+  transient var nextTransferFails : ?{ #executed; #notExecuted } = null;
+
+  func transfer(from : AccountRef, to : AccountRefOpt, amount : Nat, fee_ : ?Nat) : {
     #Ok : Nat;
     #Err : TransferError;
-  }) {
-    switch (accounts.get(accRefOrder, { owner = caller; subaccount = Option.get(args.from_subaccount, zeroSubaccount) })) {
+  } {
+    switch (accounts.get(accRefOrder, from)) {
       case (null) #Err(#InsufficientFunds({ balance = 0 }));
       case (?fromAcc) {
-        if (Option.get(args.fee, fee) != fee) {
+        if (Option.get(fee_, fee) != fee) {
           return #Err(#BadFee { expected_fee = fee });
         };
-        if (fromAcc.balance < args.amount + fee) {
+        if (fromAcc.balance < amount + fee) {
           return #Err(#InsufficientFunds({ balance = fromAcc.balance }));
         };
-        fromAcc.balance -= args.amount + fee;
-        switch (accounts.get(accRefOrder, deoptRef(args.to))) {
+        fromAcc.balance -= amount + fee;
+        switch (accounts.get(accRefOrder, deoptRef(to))) {
           case (null) {
-            accounts.add(accRefOrder, deoptRef(args.to), { var balance = args.amount });
+            accounts.add(accRefOrder, deoptRef(to), { var balance = amount });
           };
           case (?toAcc) {
-            toAcc.balance += args.amount;
+            toAcc.balance += amount;
           };
         };
         txIndex += 1;
         #Ok(txIndex);
       };
     };
+  };
+
+  // a reject keeps the state changes of the call, so an executed transfer stays executed
+  func runTransfer(f : () -> { #Ok : Nat; #Err : TransferError }) : async* { #Ok : Nat; #Err : TransferError } {
+    let failure = nextTransferFails;
+    nextTransferFails := null;
+    if (failure == ?#notExecuted) throw Error.reject("the transfer failed");
+    let res = f();
+    if (failure == ?#executed) throw Error.reject("the answer was lost");
+    res;
+  };
+
+  // =============================================== ICRC1 API ===============================================
+  // Define a function to transfer funds between accounts
+  public shared ({ caller }) func icrc1_transfer(args : TransferArgs) : async ({
+    #Ok : Nat;
+    #Err : TransferError;
+  }) {
+    await* runTransfer(func() = transfer({ owner = caller; subaccount = Option.get(args.from_subaccount, zeroSubaccount) }, args.to, args.amount, args.fee));
+  };
+
+  // no allowances: any caller can draw from any account. Tests that need ICRC-2 use the real ledger
+  public shared func icrc2_transfer_from(args : TransferFromArgs) : async ({
+    #Ok : Nat;
+    #Err : TransferError;
+  }) {
+    await* runTransfer(func() = transfer(deoptRef(args.from), args.to, args.amount, args.fee));
   };
 
   public shared query func icrc1_symbol() : async Text = TOKEN_SYMBOL;
@@ -113,6 +152,9 @@ persistent actor class ICRC1Ledger(symbol_ : ?Text, decimals_ : ?Nat8) = self {
   };
   public shared func updateFee(newFee : Nat) : async () {
     fee := newFee;
+  };
+  public shared func failNextTransfer(failure : ?{ #executed; #notExecuted }) : async () {
+    nextTransferFails := failure;
   };
   // =============================================== CUSTOM API ==============================================
 };
