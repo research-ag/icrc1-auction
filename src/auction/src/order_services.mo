@@ -13,12 +13,11 @@ import Map "mo:core/Map";
 import VarArray "mo:core/VarArray";
 import List "mo:core/List";
 
-import { multiplyNatByFloatMinSafe; multiplyNatByFloatMaxSafe } "mo:safe-financial-math";
-
 import Account "./account";
 import AssetsStorage "./assets_storage";
 import Asset "./asset";
 import C "./constants";
+import PriceMath "./price_math";
 import User "./user";
 import UsersStorage "./users_storage";
 import T "./types";
@@ -153,9 +152,9 @@ module {
 
     func denominateVolumeInQuoteAsset(volume : Nat, unitPrice : Float) : Nat {
       if (kind == #ask) {
-        multiplyNatByFloatMinSafe(volume, unitPrice);
+        PriceMath.amountFloor(volume, unitPrice);
       } else {
-        multiplyNatByFloatMaxSafe(volume, unitPrice);
+        PriceMath.amountCeil(volume, unitPrice);
       };
     };
 
@@ -237,7 +236,7 @@ module {
           // of the rest can exceed the original lock by 1 and the settlement traps when the user has no free credit.
           // The cap is still >= the exact floor at the execution price, so quote surplus stays non-negative
           let lockReleased = srcVolume(order.volume, order.price) - srcVolume(order.volume - baseVolume, order.price);
-          Nat.min(multiplyNatByFloatMaxSafe(baseVolume, price), lockReleased);
+          Nat.min(PriceMath.amountCeil(baseVolume, price), lockReleased);
         };
         case (_) srcVolume(baseVolume, price);
       };
